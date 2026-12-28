@@ -8,9 +8,15 @@ from asimovbot.plugins.manager import Manager
 
 
 MCP_ADAPTER = '''import json
+import os
 import sys
 
 ping_ok = False
+try:
+    plugin_config = json.loads(os.environ.get("ASIMOV_PLUGIN_CONFIG", "{}"))
+except ValueError:
+    plugin_config = {}
+prefix = plugin_config.get("prefix", "")
 
 def send(message):
     sys.stdout.write(json.dumps(message) + "\\n")
@@ -47,26 +53,33 @@ for line in sys.stdin:
         elif text == "ping-ok":
             result = {"content": [{"type": "text", "text": "ok" if ping_ok else "falta"}], "isError": False}
         else:
-            result = {"content": [{"type": "text", "text": text}], "isError": False}
+            result = {"content": [{"type": "text", "text": prefix + text}], "isError": False}
     else:
         result = {}
     send({"jsonrpc": "2.0", "id": msg["id"], "result": result})
 '''
 
 
-def _mcp_plugin(directory: Path, version: str = "2025-03-26") -> None:
+def _mcp_plugin(directory: Path, version: str = "2025-03-26", config: dict | None = None) -> None:
     (directory / "adapter.py").write_text(
         MCP_ADAPTER.replace("2025-03-26", version), encoding="utf-8"
     )
-    (directory / "hybrid.plugin.json").write_text(json.dumps({
+    runtime = {
         "id": "mcp-echo",
         "kind": "mcp",
         "manifest": "openclaw.plugin.json",
         "args": [str(directory / "adapter.py")],
-    }), encoding="utf-8")
+    }
+    if config is not None:
+        runtime["config"] = config
+    (directory / "hybrid.plugin.json").write_text(json.dumps(runtime), encoding="utf-8")
     (directory / "openclaw.plugin.json").write_text(json.dumps({
         "id": "mcp-echo",
-        "configSchema": {"type": "object", "properties": {}},
+        "configSchema": {
+            "type": "object",
+            "properties": {"prefix": {"type": "string", "default": ""}},
+            "additionalProperties": False,
+        },
         "contracts": {"tools": ["echo"]},
         "toolMetadata": {"echo": {"optional": False, "replaySafe": True, "loading": "eager"}},
         "activation": {"onStartup": True},
@@ -94,7 +107,7 @@ class ManagerTests(unittest.TestCase):
     def test_loads_mcp_plugin_and_handles_protocol(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
-            _mcp_plugin(directory)
+            _mcp_plugin(directory, config={"prefix": "ok:"})
 
             cfg = config.load()
             cfg["plugin_dir"] = str(directory)
@@ -110,7 +123,7 @@ class ManagerTests(unittest.TestCase):
                 self.assertEqual(manager.providers[0].capabilities, {"tools": {}})
 
                 result = manager.call("mcp-echo__echo", {"input": "oi"})
-                self.assertEqual(result["content"][0]["text"], "oi")
+                self.assertEqual(result["content"][0]["text"], "ok:oi")
                 self.assertEqual(manager.owner("mcp-echo__echo"), "mcp-echo")
 
                 self.assertEqual(
@@ -141,6 +154,18 @@ class ManagerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "versão MCP não suportada"):
                 manager.load()
             manager.close()
+
+    def test_rejects_invalid_plugin_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            _mcp_plugin(directory, config={"desconhecido": 1})
+
+            cfg = config.load()
+            cfg["plugin_dir"] = str(directory)
+            manager = Manager(cfg)
+            with self.assertRaisesRegex(ValueError, "propriedade não permitida"):
+                manager.load()
+            self.assertEqual(manager.providers, [])
 
 
 if __name__ == "__main__":

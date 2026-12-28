@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from asimovbot import config, protocol
-from asimovbot.plugins import json5, manifest as manifest_mod
+from asimovbot.plugins import configschema, json5, manifest as manifest_mod
 from asimovbot.plugins import namespace, policy, provider
 
 
@@ -40,6 +40,14 @@ class ManifestTests(unittest.TestCase):
         manifest_mod.apply_defaults(runtime, self.cfg)
         self.assertEqual(runtime["kind"], "python")
         self.assertEqual(runtime["manifest"], "openclaw.plugin.json")
+
+    def test_rejects_invalid_config_schema(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            path = directory / "openclaw.plugin.json"
+            path.write_text(json.dumps({"id": "echo", "configSchema": {"type": "array"}}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "configSchema.type"):
+                manifest_mod.load_openclaw(directory, path.name, self.cfg)
 
     def test_tool_names_use_original_mcp_names(self):
         descriptors = [{"name": "mcp-echo__echo"}]
@@ -102,6 +110,42 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(policy.can_expose(descriptor, manifest, self.cfg, names))
         self.cfg["tool_policy"]["deny"] = ["mcp-echo__echo"]
         self.assertFalse(policy.can_expose(descriptor, manifest, self.cfg, names))
+
+
+class ConfigSchemaTests(unittest.TestCase):
+    def setUp(self):
+        self.schema = {
+            "type": "object",
+            "properties": {
+                "prefix": {"type": "string", "default": ">"},
+                "retries": {"type": "integer", "default": 2},
+                "mode": {"type": "string", "enum": ["leve", "completo"]},
+            },
+            "required": ["mode"],
+            "additionalProperties": False,
+        }
+
+    def test_applies_defaults_and_validates_required(self):
+        result = configschema.validate_config({"mode": "leve"}, self.schema)
+        self.assertEqual(result, {"prefix": ">", "retries": 2, "mode": "leve"})
+        with self.assertRaisesRegex(ValueError, "config obrigatório ausente"):
+            configschema.validate_config({}, self.schema)
+
+    def test_rejects_wrong_type_enum_and_extra_keys(self):
+        with self.assertRaisesRegex(ValueError, "tipo inválido em retries"):
+            configschema.validate_config({"mode": "leve", "retries": True}, self.schema)
+        with self.assertRaisesRegex(ValueError, "valor fora do enum em mode"):
+            configschema.validate_config({"mode": "outro"}, self.schema)
+        with self.assertRaisesRegex(ValueError, "propriedade não permitida"):
+            configschema.validate_config({"mode": "leve", "extra": 1}, self.schema)
+
+    def test_rejects_invalid_schema(self):
+        with self.assertRaisesRegex(ValueError, "configSchema.type"):
+            configschema.validate_schema({"type": "array"})
+        with self.assertRaisesRegex(ValueError, "tipo não suportado"):
+            configschema.validate_schema({"properties": {"x": {"type": "desconhecido"}}})
+        with self.assertRaisesRegex(ValueError, "campo obrigatório sem definição"):
+            configschema.validate_schema({"required": ["x"], "additionalProperties": False})
 
 
 class Json5Tests(unittest.TestCase):
