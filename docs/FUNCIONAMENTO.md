@@ -174,7 +174,7 @@ Também é possível criar uma skill na mão com `POST /api/v1/skills/create` e 
 
 1. O gateway percorre `plugin_dir` com `Path.rglob()` procurando `hybrid.plugin.json`.
 2. `manifest.apply_defaults()` preenche `id`, `kind` e o nome do manifesto OpenClaw quando faltam.
-3. Se `openclaw.plugin.json` existir, ele é lido como **control plane**: `id` e `configSchema` obrigatórios, ids em `plugin.reserved_ids` rejeitados.
+3. Se `openclaw.plugin.json` existir, ele é lido como **control plane**: `id` e `configSchema` obrigatórios, ids em `plugin.reserved_ids` rejeitados. `plugins/json5.py` aceita comentários, vírgula trailing, chaves sem aspas e aspas simples antes da validação JSON.
 4. `activation.onStartup` decide se o plugin sobe agora. Se o manifesto não tiver `activation`, o `hybrid.plugin.json` pode liberar com `"activation":{"onStartup":true}`.
 5. `plugins/path.resolve_command()` resolve o comando: com `command` vazio usa `sys.executable` (o interpretador atual); caminhos relativos são procurados na pasta do plugin e no `PATH`.
 6. O adaptador é iniciado como processo filho com `PYTHONPATH` apontando para a raiz do projeto. O gateway conversa por JSON-RPC 2.0, uma linha por mensagem, em stdin/stdout.
@@ -307,11 +307,11 @@ curl -X POST http://localhost:8080/api/v1/tools/call \
 | Modelo falha com HTTP 401 | `MODEL_API_KEY` vazio/inválido | Configure a chave e confira `auth_scheme` |
 | Resposta 401 em todas as rotas | `TOKEN` definido sem header | Envie `Authorization: Bearer <token>` |
 | Edge não recebe tarefas | `GATEWAY_URL` errado ou `node_id` diferente | Confira as variáveis e `GET /edge/tasks?node=...` |
-| Manifesto OpenClaw com comentários falha | O compat layer lê JSON, não JSON5 | Converta para JSON válido |
+| Manifesto OpenClaw com comentários falha | Sintaxe fora do subconjunto de JSON5 suportado | Use JSON válido ou comentários, vírgula trailing, chaves sem aspas e aspas simples |
 
 ## 13. Limitações
 
-- JSON5 do OpenClaw não é aceito; use JSON válido.
+- O subconjunto de JSON5 em `asimovbot/plugins/json5.py` cobre comentários, vírgula trailing, chaves sem aspas e aspas simples; números hexadecimais e identificadores Unicode não são suportados.
 - Plugins ESM/TypeScript do OpenClaw não são executados: use adaptador Python ou MCP stdio.
 - Hooks, providers, canais e `register(api)` não estão neste MVP.
 - `Engine.run` usa um mutex: execuções são serializadas para manter memória e skills consistentes.

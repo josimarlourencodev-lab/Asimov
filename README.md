@@ -45,7 +45,7 @@ OpenBot / cliente
 
 > **Compatibilidade estudada no clone local:** no OpenClaw, plugins nativos são ESM carregados `in-process` via `register(api)` — não existe protocolo de plugin por stdio. O que este projeto reaproveita é o **manifesto** (`id`, `configSchema`, `contracts.tools`, `toolMetadata`, `activation`) e o modelo MCP. A ponte com adaptadores Python/MCP por JSON-RPC sobre stdio é uma extensão deste projeto, não um contrato OpenClaw. AG-UI/CopilotKit/OpenBot também não existem no clone; são a camada de integração daqui.
 
-O manifesto de exemplo `plugins/examples/echo/openclaw.plugin.json` segue esse formato: `id` e `configSchema` obrigatórios, `contracts.tools` com os nomes implementados e `activation.onStartup`. JSON5 do OpenClaw não é aceito — use JSON válido.
+O manifesto de exemplo `plugins/examples/echo/openclaw.plugin.json` segue esse formato: `id` e `configSchema` obrigatórios, `contracts.tools` com os nomes implementados e `activation.onStartup`. Manifestos aceitam JSON válido e o subconjunto de JSON5 usado pelo OpenClaw (comentários, vírgula trailing, chaves sem aspas e aspas simples).
 
 ## Começando
 

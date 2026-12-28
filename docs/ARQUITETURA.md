@@ -63,7 +63,7 @@ Os nomes dos arquivos vêm de `data_files` em `defaults.json`.
 
 ## Limitações conhecidas
 
-- O clone aceita JSON5 em `openclaw.plugin.json`; o compat layer Python usa `json` e exige JSON válido.
+- `asimovbot/plugins/json5.py` converte um subconjunto de JSON5 (comentários `//` e `/* */`, vírgula trailing, chaves sem aspas, aspas simples) para JSON antes da validação; recursos como números hexadecimais ou identificadores Unicode ficam fora desse subconjunto.
 - Plugins nativos do OpenClaw (ESM/TypeScript) não são executados aqui: são substituídos por adaptadores Python ou por MCP stdio.
 - Não há hooks, providers, canais nem `register(api)` neste MVP; apenas registro de tools.
 

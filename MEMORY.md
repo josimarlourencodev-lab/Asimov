@@ -6,7 +6,7 @@ Memória persistente do projeto para agentes. Atualize quando uma decisão mudar
 
 - Repositório publicado em `https://github.com/josimarlourencodev-lab/AsimovBot.git`, branch `main`.
 - Migração completa de Go para Python concluída em commits pequenos e incrementais.
-- Testes com `unittest` (27 casos) e smoke test HTTP passaram.
+- Testes com `unittest` (30 casos) e smoke test HTTP passaram.
 
 ## Decisões registradas
 
@@ -26,7 +26,7 @@ Memória persistente do projeto para agentes. Atualize quando uma decisão mudar
 
 ## Limitações conhecidas
 
-- JSON5 do OpenClaw não é aceito — o compat layer usa `json` padrão do Python.
+- `asimovbot/plugins/json5.py` aceita o subconjunto de JSON5 usado em manifestos (comentários, vírgula trailing, chaves sem aspas, aspas simples) e converte para JSON padrão; números hexadecimais e identificadores Unicode ficam de fora.
 - Plugins ESM/TypeScript do OpenClaw não são executados; use adaptador Python ou MCP stdio.
 - Hooks, providers, canais e `register(api)` ficaram fora do MVP.
 - `Engine.run` usa mutex: execuções são serializadas.
