@@ -67,7 +67,9 @@ Resposta de `tools/call`:
 }
 ```
 
-Para MCP, o supervisor envia `initialize`, depois a notificação `notifications/initialized`, e então usa `tools/list` e `tools/call`. Tools MCP são expostas como `<servidor>__<tool>`.
+Para MCP, o supervisor envia `initialize`, valida `protocolVersion` contra `mcp.supported_protocol_versions` e `capabilities`, envia a notificação `notifications/initialized`, e então usa `tools/list` e `tools/call`. Tools MCP são expostas como `<servidor>__<tool>`.
+
+Durante a conversa, notificações do servidor são registradas em `RpcLine.notifications` (limite `rpc.max_notifications`) e requisições `ping` recebem `{}`; outros métodos iniciados pelo servidor recebem erro `-32601` (`rpc.method_not_found_code`). Se `tools/call` devolver `isError: true`, o texto de `content` é normalizado com `protocol.error_result()`; sem texto, usa `mcp.tool_error_message`.
 
 ### Formato do descritor de tool
 

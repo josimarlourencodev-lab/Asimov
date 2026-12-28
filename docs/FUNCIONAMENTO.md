@@ -222,6 +222,8 @@ Para `kind: "mcp"`, a sequência é:
 initialize → notifications/initialized → tools/list → tools/call
 ```
 
+No `initialize`, a versão negociada precisa estar em `mcp.supported_protocol_versions` e `capabilities.tools` não pode ser `false`. Notificações enviadas pelo servidor são registradas (até `rpc.max_notifications`), `ping` do servidor é respondido com `{}` e demais requisições dele recebem `-32601`. Um `tools/call` com `isError: true` é normalizado para `protocol.error_result()`, preservando o texto de erro ou usando `mcp.tool_error_message`.
+
 As tools recebem o namespace `<servidor>__<tool>`. Caracteres fora de `A-Za-z0-9_-` viram `invalid_replacement`, o prefixo é cortado em `prefix_max_chars` e o nome completo em `name_max_chars`. Colisões recebem sufixo numérico.
 
 No manifesto OpenClaw de um plugin MCP, `contracts.tools` e `toolMetadata` usam os nomes **originais** (`echo`), não os nomeados (`mcp-echo__echo`). A validação e os metadados são resolvidos antes do namespace; já `tool_policy.deny`/`allow` e o registro em `Manager` usam o nome exposto.
@@ -304,6 +306,7 @@ curl -X POST http://localhost:8080/api/v1/tools/call \
 | Tool não aparece em `/api/v1/tools` | Policy bloqueando ou nome não declarado | Ajuste `tool_policy` ou `contracts.tools` |
 | `tool declarada sem implementação` | `contracts.tools` e `tools/list` divergem | Alinhe os dois lados |
 | `tool não declarada no manifesto` | Plugin respondeu uma tool extra | Declare-a ou remova do runtime |
+| `versão MCP não suportada` | Servidor respondeu versão fora de `mcp.supported_protocol_versions` | Atualize a lista em `defaults.json` ou o servidor |
 | Modelo falha com HTTP 401 | `MODEL_API_KEY` vazio/inválido | Configure a chave e confira `auth_scheme` |
 | Resposta 401 em todas as rotas | `TOKEN` definido sem header | Envie `Authorization: Bearer <token>` |
 | Edge não recebe tarefas | `GATEWAY_URL` errado ou `node_id` diferente | Confira as variáveis e `GET /edge/tasks?node=...` |
