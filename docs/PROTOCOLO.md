@@ -85,7 +85,7 @@ O descritor publicado em `/api/v1/tools` usa `parameters` para o JSON Schema, co
 }
 ```
 
-Campos adicionais preservados de `toolMetadata`: `optional`, `sideEffecting`, `workspaceAccess` e `policyOperations`.
+Campos adicionais preservados de `toolMetadata`: `optional`, `sideEffecting`, `workspaceAccess` e `policyOperations`. Booleanos explícitos (`optional: false`, `replaySafe: false`, `sideEffecting: false`) são mantidos no descritor e têm precedência sobre `default_loading` e `default_replay_safe`.
 
 ### Policy
 
