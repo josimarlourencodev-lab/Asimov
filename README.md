@@ -1,5 +1,7 @@
 # asimovbot
 
+> **Idioma / Language:** **Português** | [English](README.en.md)
+
 Agente híbrido escrito **somente em Python** (biblioteca padrão, sem dependências externas), convergindo três ecossistemas:
 
 - **OpenClaw** — manifesto `openclaw.plugin.json` e `contracts.tools`;
