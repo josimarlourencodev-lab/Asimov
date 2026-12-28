@@ -6,7 +6,7 @@ Memória persistente do projeto para agentes. Atualize quando uma decisão mudar
 
 - Repositório publicado em `https://github.com/josimarlourencodev-lab/AsimovBot.git`, branch `main`.
 - Migração completa de Go para Python concluída em commits pequenos e incrementais.
-- Testes com `unittest` (19 casos) e smoke test HTTP passaram.
+- Testes com `unittest` (27 casos) e smoke test HTTP passaram.
 
 ## Decisões registradas
 
@@ -21,6 +21,7 @@ Memória persistente do projeto para agentes. Atualize quando uma decisão mudar
 - JSON Schema de ferramentas é publicado como `parameters` (OpenClaw). MCP continua com `inputSchema`; `protocol.schema()` normaliza.
 - Namespace MCP: `<servidor>__<tool>`, com sanitização, limites de 30/64 caracteres e sufixo numérico em colisões.
 - Tools são validadas em duas vias: `contracts.tools` × ferramentas do runtime, mais policy `deny`/`allow`/`optional_allow`.
+- Para plugins MCP, `contracts.tools` e `toolMetadata` usam os nomes originais das tools (`echo`); namespace, policy `deny`/`allow` e registro usam o nome exposto (`servidor__echo`).
 - O gateway roda local, em VPS, ou com edge na Pi Zero 2 W via HTTP. O edge usa allowlist para `local.exec`.
 
 ## Limitações conhecidas

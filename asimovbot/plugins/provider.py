@@ -77,18 +77,23 @@ def _child_env() -> dict:
     return env
 
 
-def apply_metadata(descriptors: list[dict], openclaw: dict | None, cfg: dict) -> list[dict]:
+def apply_metadata(
+    descriptors: list[dict], openclaw: dict | None, cfg: dict, remote_names: dict | None = None
+) -> list[dict]:
+    """Aplica toolMetadata pelo nome original da tool (antes do namespace MCP)."""
     if openclaw is None:
         return descriptors
     policy = cfg["tool_policy"]
     metadata_map = openclaw.get("toolMetadata", {})
+    names = remote_names or {}
     result = []
     for descriptor in descriptors:
         name = descriptor["name"]
-        metadata = dict(metadata_map.get(name, {}))
+        canonical = names.get(name, name)
+        metadata = dict(metadata_map.get(canonical, metadata_map.get(name, {})))
         if not metadata.get("loading"):
             metadata["loading"] = policy["default_loading"]
-        if name not in metadata_map:
+        if canonical not in metadata_map and name not in metadata_map:
             metadata["replaySafe"] = policy["default_replay_safe"]
         result.append(protocol.new_openclaw_tool(
             name,

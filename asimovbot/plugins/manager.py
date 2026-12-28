@@ -44,8 +44,10 @@ class Manager:
         else:
             instance = provider.Provider.start_python(runtime, command, self.cfg)
 
-        instance.descriptors = provider.apply_metadata(instance.descriptors, openclaw, self.cfg)
-        runtime_names = manifest_mod.tool_names(instance.descriptors)
+        instance.descriptors = provider.apply_metadata(
+            instance.descriptors, openclaw, self.cfg, instance.remote_names
+        )
+        runtime_names = manifest_mod.tool_names(instance.descriptors, instance.remote_names)
         try:
             manifest_mod.validate_declared(runtime_names, openclaw)
         except ValueError:
@@ -53,7 +55,9 @@ class Manager:
             raise
 
         self.providers.append(instance)
-        for descriptor in policy.exposed_tools(instance.descriptors, openclaw, self.cfg):
+        for descriptor in policy.exposed_tools(
+            instance.descriptors, openclaw, self.cfg, instance.remote_names
+        ):
             name = descriptor["name"]
             if name in self.registry:
                 continue

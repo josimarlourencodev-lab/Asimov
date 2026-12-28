@@ -51,5 +51,7 @@ def validate_declared(runtime_names: list[str], manifest: dict | None) -> None:
             raise ValueError(f"tool não declarada no manifesto: {name}")
 
 
-def tool_names(descriptors: list[dict]) -> list[str]:
-    return [descriptor["name"] for descriptor in descriptors]
+def tool_names(descriptors: list[dict], remote_names: dict | None = None) -> list[str]:
+    """Nomes originais das tools, antes do namespace MCP."""
+    names = remote_names or {}
+    return [names.get(descriptor["name"], descriptor["name"]) for descriptor in descriptors]

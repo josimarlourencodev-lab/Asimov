@@ -26,8 +26,9 @@ O `asimovbot` é escrito **somente em Python**, usando apenas a biblioteca padr�
 
 - `id` e `configSchema` são obrigatórios;
 - ids reservados pelo core são rejeitados (`plugin.reserved_ids`);
-- `contracts.tools` define propriedade das tools; a lista do runtime precisa bater exatamente com ela;
-- `toolMetadata` preserva `optional`, `sideEffecting`, `replaySafe`, `loading`, `workspaceAccess` e `policyOperations`;
+- `contracts.tools` define propriedade das tools; a lista do runtime precisa bater exatamente com ela, usando os nomes **originais** das tools (antes do namespace MCP);
+- `toolMetadata` é aplicado por esses mesmos nomes originais e preserva `optional`, `sideEffecting`, `replaySafe`, `loading`, `workspaceAccess` e `policyOperations`;
+- `tool_policy.deny` e `allow` filtram pelos nomes **expostos** (`<servidor>__<tool>` no MCP), que são os mesmos publicados em `/api/v1/tools`;
 - `activation.onStartup` decide se o plugin sobe no startup; o omitido não sobe, a menos que o `hybrid.plugin.json` diga `onStartup: true`;
 - o schema de entrada é publicado como `parameters`, nome usado pelo SDK do OpenClaw. MCP continua usando `inputSchema`, e `protocol.schema()` normaliza os dois.
 

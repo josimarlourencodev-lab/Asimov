@@ -5,7 +5,7 @@ from pathlib import Path
 
 from asimovbot import config
 from asimovbot.plugins import manifest as manifest_mod
-from asimovbot.plugins import namespace, policy
+from asimovbot.plugins import namespace, policy, provider
 
 
 class ManifestTests(unittest.TestCase):
@@ -41,6 +41,21 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(runtime["kind"], "python")
         self.assertEqual(runtime["manifest"], "openclaw.plugin.json")
 
+    def test_tool_names_use_original_mcp_names(self):
+        descriptors = [{"name": "mcp-echo__echo"}]
+        self.assertEqual(
+            manifest_mod.tool_names(descriptors, {"mcp-echo__echo": "echo"}),
+            ["echo"],
+        )
+
+    def test_apply_metadata_uses_original_mcp_names(self):
+        descriptors = [{"name": "mcp-echo__echo", "description": "MCP echo"}]
+        openclaw = {"toolMetadata": {"echo": {"replaySafe": True, "loading": "eager"}}}
+        result = provider.apply_metadata(descriptors, openclaw, self.cfg, {"mcp-echo__echo": "echo"})
+        self.assertEqual(result[0]["name"], "mcp-echo__echo")
+        self.assertTrue(result[0]["replaySafe"])
+        self.assertEqual(result[0]["loading"], "eager")
+
 
 class PolicyTests(unittest.TestCase):
     def setUp(self):
@@ -58,6 +73,15 @@ class PolicyTests(unittest.TestCase):
     def test_optional_allow_can_be_disabled(self):
         self.cfg["tool_policy"]["optional_allow"] = False
         self.assertFalse(policy.can_expose({"name": "optional", "optional": True}, self.manifest, self.cfg))
+
+    def test_mcp_can_expose_checks_declared_original_and_policy_exposed(self):
+        manifest = {"contracts": {"tools": ["echo"]}}
+        descriptor = {"name": "mcp-echo__echo"}
+        names = {"mcp-echo__echo": "echo"}
+        self.cfg["tool_policy"]["allow"] = ["mcp-echo__echo"]
+        self.assertTrue(policy.can_expose(descriptor, manifest, self.cfg, names))
+        self.cfg["tool_policy"]["deny"] = ["mcp-echo__echo"]
+        self.assertFalse(policy.can_expose(descriptor, manifest, self.cfg, names))
 
 
 class NamespaceTests(unittest.TestCase):

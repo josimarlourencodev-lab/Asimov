@@ -224,6 +224,8 @@ initialize → notifications/initialized → tools/list → tools/call
 
 As tools recebem o namespace `<servidor>__<tool>`. Caracteres fora de `A-Za-z0-9_-` viram `invalid_replacement`, o prefixo é cortado em `prefix_max_chars` e o nome completo em `name_max_chars`. Colisões recebem sufixo numérico.
 
+No manifesto OpenClaw de um plugin MCP, `contracts.tools` e `toolMetadata` usam os nomes **originais** (`echo`), não os nomeados (`mcp-echo__echo`). A validação e os metadados são resolvidos antes do namespace; já `tool_policy.deny`/`allow` e o registro em `Manager` usam o nome exposto.
+
 ## 8. AG-UI / OpenBot
 
 `POST /agui` recebe `threadId`, `runId` e `messages`. O último `role=user` vira `input`; `threadId` vira a sessão. A resposta é um stream SSE:
