@@ -64,6 +64,7 @@
     "kind_python": "python",
     "kind_mcp": "mcp",
     "default_id": "plugin",
+    "config_env_var": "ASIMOV_PLUGIN_CONFIG",
     "reserved_ids": ["core", "gateway", "edge", "system"]
   },
   "tool_policy": {

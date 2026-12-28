@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from asimovbot.collections import contains
-from asimovbot.plugins import json5
+from asimovbot.plugins import configschema, json5
 
 
 def load_runtime(dir_path: Path, cfg: dict) -> dict | None:
@@ -34,6 +34,7 @@ def load_openclaw(dir_path: Path, filename: str, cfg: dict) -> dict | None:
         raise ValueError("id obrigatório no manifesto OpenClaw")
     if manifest.get("configSchema") is None:
         raise ValueError("configSchema obrigatório no manifesto OpenClaw")
+    configschema.validate_schema(manifest["configSchema"])
     if contains(cfg["plugin"]["reserved_ids"], manifest["id"]):
         raise ValueError(f"id reservado: {manifest['id']}")
     return manifest

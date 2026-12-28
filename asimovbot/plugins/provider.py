@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -20,8 +21,8 @@ class Provider:
         self.capabilities: dict = {}
 
     @classmethod
-    def start_python(cls, runtime: dict, command: str, cfg: dict) -> "Provider":
-        client = RpcLine(_build_command(command, runtime), _child_env(), cfg)
+    def start_python(cls, runtime: dict, command: str, cfg: dict, plugin_config: dict) -> "Provider":
+        client = RpcLine(_build_command(command, runtime), _child_env(cfg, plugin_config), cfg)
         try:
             listed = client.call(cfg["methods"]["tools_list"], {}) or {}
         except Exception:
@@ -30,8 +31,8 @@ class Provider:
         return cls(client, runtime, listed.get("tools", []))
 
     @classmethod
-    def start_mcp(cls, runtime: dict, command: str, cfg: dict) -> "Provider":
-        client = RpcLine(_build_command(command, runtime), _child_env(), cfg)
+    def start_mcp(cls, runtime: dict, command: str, cfg: dict, plugin_config: dict) -> "Provider":
+        client = RpcLine(_build_command(command, runtime), _child_env(cfg, plugin_config), cfg)
         mcp = cfg["mcp"]
         init_params = {
             "protocolVersion": mcp["protocol_version"],
@@ -87,11 +88,12 @@ def _build_command(command: str, runtime: dict) -> list[str]:
     return [command, *runtime.get("args", [])]
 
 
-def _child_env() -> dict:
+def _child_env(cfg: dict, plugin_config: dict) -> dict:
     env = os.environ.copy()
     existing = env.get("PYTHONPATH", "")
     root = str(config.PROJECT_ROOT)
     env["PYTHONPATH"] = root if not existing else root + os.pathsep + existing
+    env[cfg["plugin"]["config_env_var"]] = json.dumps(plugin_config, ensure_ascii=False)
     return env
 
 

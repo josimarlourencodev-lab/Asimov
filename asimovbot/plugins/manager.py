@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from asimovbot import protocol
-from asimovbot.plugins import manifest as manifest_mod
+from asimovbot.plugins import configschema, manifest as manifest_mod
 from asimovbot.plugins import path as path_mod
 from asimovbot.plugins import policy, provider
 
@@ -38,11 +38,14 @@ class Manager:
         if not _on_startup(runtime, openclaw):
             return
 
+        schema = openclaw["configSchema"] if openclaw else {"type": "object"}
+        plugin_config = configschema.validate_config(runtime.get("config", {}), schema)
+
         command = path_mod.resolve_command(directory, runtime.get("command", ""))
         if runtime["kind"] == self.cfg["plugin"]["kind_mcp"]:
-            instance = provider.Provider.start_mcp(runtime, command, self.cfg)
+            instance = provider.Provider.start_mcp(runtime, command, self.cfg, plugin_config)
         else:
-            instance = provider.Provider.start_python(runtime, command, self.cfg)
+            instance = provider.Provider.start_python(runtime, command, self.cfg, plugin_config)
 
         instance.descriptors = provider.apply_metadata(
             instance.descriptors, openclaw, self.cfg, instance.remote_names
