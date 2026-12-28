@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from asimovbot import config
-from asimovbot.plugins import manifest as manifest_mod
+from asimovbot.plugins import json5, manifest as manifest_mod
 from asimovbot.plugins import namespace, policy, provider
 
 
@@ -82,6 +82,48 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(policy.can_expose(descriptor, manifest, self.cfg, names))
         self.cfg["tool_policy"]["deny"] = ["mcp-echo__echo"]
         self.assertFalse(policy.can_expose(descriptor, manifest, self.cfg, names))
+
+
+class Json5Tests(unittest.TestCase):
+    def setUp(self):
+        self.cfg = config.load()
+
+    def test_loads_json5_features(self):
+        text = """// manifesto do plugin
+        {
+          /* bloco de comentario */
+          id: 'echo-tool',
+          configSchema: {type: 'object', properties: {},},
+          contracts: {tools: ['echo',],},
+          ativo: true,
+          quantidade: 3,
+          url: 'https://exemplo.com/a,b',
+        }
+        """
+        result = json5.loads(text)
+        self.assertEqual(result["id"], "echo-tool")
+        self.assertEqual(result["contracts"]["tools"], ["echo"])
+        self.assertEqual(result["configSchema"], {"type": "object", "properties": {}})
+        self.assertIs(result["ativo"], True)
+        self.assertEqual(result["quantidade"], 3)
+        self.assertEqual(result["url"], "https://exemplo.com/a,b")
+
+    def test_load_openclaw_accepts_json5(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "openclaw.plugin.json").write_text(
+                "{ // comentario\n id: 'echo', configSchema: {}, contracts: {tools: ['echo',],}, }",
+                encoding="utf-8",
+            )
+            result = manifest_mod.load_openclaw(directory, "openclaw.plugin.json", self.cfg)
+            self.assertEqual(result["id"], "echo")
+            self.assertEqual(result["contracts"]["tools"], ["echo"])
+
+    def test_rejects_malformed_json5(self):
+        with self.assertRaises(ValueError):
+            json5.loads("{ id: 'echo' /* sem fechar")
+        with self.assertRaises(ValueError):
+            json5.loads("{ id: 'echo }")
 
 
 class NamespaceTests(unittest.TestCase):
