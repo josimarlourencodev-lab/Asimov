@@ -68,7 +68,7 @@ def _mcp_plugin(directory: Path, version: str = "2025-03-26") -> None:
         "id": "mcp-echo",
         "configSchema": {"type": "object", "properties": {}},
         "contracts": {"tools": ["echo"]},
-        "toolMetadata": {"echo": {"replaySafe": True, "loading": "eager"}},
+        "toolMetadata": {"echo": {"optional": False, "replaySafe": True, "loading": "eager"}},
         "activation": {"onStartup": True},
     }), encoding="utf-8")
 
@@ -103,6 +103,7 @@ class ManagerTests(unittest.TestCase):
             try:
                 tools = manager.tools()
                 self.assertEqual([item["name"] for item in tools], ["mcp-echo__echo"])
+                self.assertIs(tools[0]["optional"], False)
                 self.assertTrue(tools[0]["replaySafe"])
                 self.assertEqual(tools[0]["loading"], "eager")
                 self.assertEqual(manager.providers[0].protocol_version, "2025-03-26")

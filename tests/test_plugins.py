@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from asimovbot import config
+from asimovbot import config, protocol
 from asimovbot.plugins import json5, manifest as manifest_mod
 from asimovbot.plugins import namespace, policy, provider
 
@@ -55,6 +55,26 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(result[0]["name"], "mcp-echo__echo")
         self.assertTrue(result[0]["replaySafe"])
         self.assertEqual(result[0]["loading"], "eager")
+
+    def test_explicit_false_metadata_is_preserved_over_defaults(self):
+        self.cfg["tool_policy"]["default_replay_safe"] = True
+        descriptors = [{"name": "echo", "description": "Echo"}]
+        openclaw = {"toolMetadata": {"echo": {
+            "optional": False, "sideEffecting": False, "replaySafe": False,
+        }}}
+        result = provider.apply_metadata(descriptors, openclaw, self.cfg)
+        self.assertIs(result[0]["optional"], False)
+        self.assertIs(result[0]["sideEffecting"], False)
+        self.assertIs(result[0]["replaySafe"], False)
+        self.assertEqual(result[0]["loading"], "always")
+
+    def test_new_openclaw_tool_skips_empty_non_booleans(self):
+        tool = protocol.new_openclaw_tool(
+            "echo", "Echo", None, {"optional": False, "loading": "", "workspaceAccess": None}
+        )
+        self.assertIs(tool["optional"], False)
+        self.assertNotIn("loading", tool)
+        self.assertNotIn("workspaceAccess", tool)
 
 
 class PolicyTests(unittest.TestCase):
