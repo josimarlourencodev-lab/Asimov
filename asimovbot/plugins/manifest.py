@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from asimovbot.collections import contains
+from asimovbot.plugins import json5
 
 
 def load_runtime(dir_path: Path, cfg: dict) -> dict | None:
     path = dir_path / cfg["plugin"]["manifest_file"]
     if not path.exists():
         return None
-    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest = json5.loads(path.read_text(encoding="utf-8"))
     apply_defaults(manifest, cfg)
     return manifest
 
@@ -29,7 +29,7 @@ def load_openclaw(dir_path: Path, filename: str, cfg: dict) -> dict | None:
     path = dir_path / filename
     if not path.exists():
         return None
-    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest = json5.loads(path.read_text(encoding="utf-8"))
     if not manifest.get("id"):
         raise ValueError("id obrigatório no manifesto OpenClaw")
     if manifest.get("configSchema") is None:
