@@ -52,7 +52,9 @@ def new_openclaw_tool(name: str, description: str, parameters: dict | None, meta
     tool = new_tool(name, description, parameters)
     for field in METADATA_FIELDS:
         value = metadata.get(field)
-        if value:
+        if value is None:
+            continue
+        if isinstance(value, bool) or value:
             tool[field] = value
     return tool
 
