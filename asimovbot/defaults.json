@@ -39,7 +39,13 @@
     "tools_list": "tools/list",
     "tools_call": "tools/call",
     "initialize": "initialize",
-    "initialized_notification": "notifications/initialized"
+    "initialized_notification": "notifications/initialized",
+    "ping": "ping"
+  },
+  "rpc": {
+    "method_not_found_code": -32601,
+    "method_not_found_message": "metodo nao suportado",
+    "max_notifications": 20
   },
   "mcp": {
     "namespace_separator": "__",
@@ -47,6 +53,8 @@
     "name_max_chars": 64,
     "invalid_replacement": "invalid_replacement",
     "protocol_version": "2025-06-18",
+    "supported_protocol_versions": ["2025-06-18", "2025-03-26"],
+    "tool_error_message": "erro na ferramenta MCP",
     "client_name": "asimovbot",
     "client_version": "0.1.0"
   },

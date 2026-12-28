@@ -11,7 +11,9 @@ from asimovbot import protocol
 
 
 class RpcLine:
-    def __init__(self, command: list[str], env: dict | None = None) -> None:
+    def __init__(self, command: list[str], env: dict | None, cfg: dict) -> None:
+        self.cfg = cfg
+        self.notifications: list[dict] = []
         self.process = subprocess.Popen(
             command,
             stdin=subprocess.PIPE,
@@ -29,14 +31,16 @@ class RpcLine:
         with self._lock:
             self._next_id += 1
             id_ = self._next_id
-            self.process.stdin.write(protocol.encode(protocol.new_request(id_, method, params)) + "\n")
-            self.process.stdin.flush()
+            self._write(protocol.new_request(id_, method, params))
             return self._read_response(id_, method)
 
     def notify(self, method: str, params: Any = None) -> None:
         with self._lock:
-            self.process.stdin.write(protocol.encode(protocol.new_notification(method, params)) + "\n")
-            self.process.stdin.flush()
+            self._write(protocol.new_notification(method, params))
+
+    def _write(self, message: dict) -> None:
+        self.process.stdin.write(protocol.encode(message) + "\n")
+        self.process.stdin.flush()
 
     def _read_response(self, id_: int, method: str) -> dict | None:
         while True:
@@ -47,12 +51,31 @@ class RpcLine:
                 message = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            if "method" in message:
+                self._handle_server_message(message)
+                continue
             if message.get("id") != id_:
                 continue
             error = message.get("error")
             if error:
                 raise RuntimeError(f"rpc {method}: {error.get('message', error)}")
             return message.get("result")
+
+    def _handle_server_message(self, message: dict) -> None:
+        """Registra notificações e responde a requisições iniciadas pelo plugin."""
+        if "id" not in message:
+            limit = self.cfg["rpc"]["max_notifications"]
+            self.notifications.append(message)
+            if len(self.notifications) > limit:
+                del self.notifications[:-limit]
+            return
+        rpc = self.cfg["rpc"]
+        if message["method"] == self.cfg["methods"]["ping"]:
+            self._write(protocol.new_response(message["id"]))
+            return
+        self._write(protocol.new_error_response(
+            message["id"], rpc["method_not_found_code"], rpc["method_not_found_message"]
+        ))
 
     def close(self) -> None:
         with self._lock:
@@ -64,4 +87,4 @@ class RpcLine:
                 self.process.stdout.close()
             except OSError:
                 pass
-            self.process.wait(timeout=5)
+            self.process.wait(timeout=self.cfg["timeouts"]["shutdown_seconds"])

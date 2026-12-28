@@ -16,10 +16,12 @@ class Provider:
         self.runtime = runtime
         self.descriptors = sorted(descriptors, key=lambda item: item["name"])
         self.remote_names = remote_names or {}
+        self.protocol_version = ""
+        self.capabilities: dict = {}
 
     @classmethod
     def start_python(cls, runtime: dict, command: str, cfg: dict) -> "Provider":
-        client = RpcLine(_build_command(command, runtime), env=_child_env())
+        client = RpcLine(_build_command(command, runtime), _child_env(), cfg)
         try:
             listed = client.call(cfg["methods"]["tools_list"], {}) or {}
         except Exception:
@@ -29,7 +31,7 @@ class Provider:
 
     @classmethod
     def start_mcp(cls, runtime: dict, command: str, cfg: dict) -> "Provider":
-        client = RpcLine(_build_command(command, runtime), env=_child_env())
+        client = RpcLine(_build_command(command, runtime), _child_env(), cfg)
         mcp = cfg["mcp"]
         init_params = {
             "protocolVersion": mcp["protocol_version"],
@@ -37,7 +39,13 @@ class Provider:
             "clientInfo": {"name": mcp["client_name"], "version": mcp["client_version"]},
         }
         try:
-            client.call(cfg["methods"]["initialize"], init_params)
+            init_result = client.call(cfg["methods"]["initialize"], init_params) or {}
+            version = init_result.get("protocolVersion", mcp["protocol_version"])
+            if version not in mcp["supported_protocol_versions"]:
+                raise ValueError(f"versão MCP não suportada: {version}")
+            capabilities = init_result.get("capabilities") or {}
+            if capabilities.get("tools") is False:
+                raise ValueError("servidor MCP não oferece tools")
             client.notify(cfg["methods"]["initialized_notification"], {})
             listed = client.call(cfg["methods"]["tools_list"], {}) or {}
         except Exception:
@@ -54,12 +62,22 @@ class Provider:
             descriptor["name"] = exposed
             remote_names[exposed] = original
             tools.append(descriptor)
-        return cls(client, runtime, tools, remote_names)
+        instance = cls(client, runtime, tools, remote_names)
+        instance.protocol_version = version
+        instance.capabilities = capabilities
+        return instance
 
     def call(self, name: str, arguments: Any, cfg: dict) -> dict:
         remote = self.remote_names.get(name, name)
         result = self.client.call(cfg["methods"]["tools_call"], {"name": remote, "arguments": arguments})
-        return result or protocol.text_result("")
+        if not result:
+            return protocol.text_result("")
+        if result.get("isError"):
+            text = " ".join(
+                item.get("text", "") for item in result.get("content", []) if isinstance(item, dict)
+            )
+            return protocol.error_result(text or cfg["mcp"]["tool_error_message"])
+        return result
 
     def close(self) -> None:
         self.client.close()

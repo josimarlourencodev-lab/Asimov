@@ -32,6 +32,14 @@ def new_notification(method: str, params: Any = None) -> dict:
     return {"jsonrpc": "2.0", "method": method, "params": params if params is not None else {}}
 
 
+def new_response(id_: Any, result: Any = None) -> dict:
+    return {"jsonrpc": "2.0", "id": id_, "result": result if result is not None else {}}
+
+
+def new_error_response(id_: Any, code: int, message: str) -> dict:
+    return {"jsonrpc": "2.0", "id": id_, "error": {"code": code, "message": message}}
+
+
 def new_tool(name: str, description: str, parameters: dict | None = None) -> dict:
     return {
         "name": name,
