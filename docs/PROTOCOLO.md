@@ -95,6 +95,7 @@ Campos adicionais preservados de `toolMetadata`: `optional`, `sideEffecting`, `w
 - `optional_allow` libera tools marcadas como `optional`;
 - `allow`, quando não vazio, funciona como lista branca;
 - `default_loading` e `default_replay_safe` definem metadados quando ausentes;
+- `configSchema` valida `config` do `hybrid.plugin.json` (defaults, `required`, tipos, `enum`, `additionalProperties`) e o JSON validado é enviado ao adaptador em `ASIMOV_PLUGIN_CONFIG` (`plugin.config_env_var`);
 - tools declaradas em `contracts.tools` precisam existir no runtime, e o runtime não pode inventar tools não declaradas (comparação feita pelos nomes originais, antes do namespace MCP; `deny`/`allow` usam os nomes expostos).
 
 ## Eventos AG-UI

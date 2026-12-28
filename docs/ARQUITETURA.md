@@ -24,7 +24,7 @@ O `asimovbot` é escrito **somente em Python**, usando apenas a biblioteca padr�
 
 `asimovbot/plugins/manifest.py` lê os campos que realmente importam:
 
-- `id` e `configSchema` são obrigatórios;
+- `id` e `configSchema` são obrigatórios; `configschema.py` valida a forma do schema e a `config` do `hybrid.plugin.json` (defaults, `required`, tipos, `enum` e `additionalProperties`), repassando o resultado ao processo filho em `plugin.config_env_var` (`ASIMOV_PLUGIN_CONFIG`);
 - ids reservados pelo core são rejeitados (`plugin.reserved_ids`);
 - `contracts.tools` define propriedade das tools; a lista do runtime precisa bater exatamente com ela, usando os nomes **originais** das tools (antes do namespace MCP);
 - `toolMetadata` é aplicado por esses mesmos nomes originais e preserva `optional`, `sideEffecting`, `replaySafe`, `loading`, `workspaceAccess` e `policyOperations`, inclusive booleanos `false` explícitos (que não são sobrescritos pelos defaults);
