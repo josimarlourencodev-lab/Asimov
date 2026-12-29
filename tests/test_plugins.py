@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from asimovbot import config, protocol
-from asimovbot.plugins import configschema, json5, manifest as manifest_mod
+from asimovbot.plugins import configschema, controlplane, json5, manifest as manifest_mod
 from asimovbot.plugins import namespace, policy, provider
 
 
@@ -110,6 +110,43 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(policy.can_expose(descriptor, manifest, self.cfg, names))
         self.cfg["tool_policy"]["deny"] = ["mcp-echo__echo"]
         self.assertFalse(policy.can_expose(descriptor, manifest, self.cfg, names))
+
+
+class ControlPlaneTests(unittest.TestCase):
+    def test_inspect_summarizes_declared_capabilities(self):
+        manifest = {
+            "id": "echo-tool",
+            "name": "Echo Tool",
+            "version": "0.1.0",
+            "categories": ["other"],
+            "contracts": {
+                "tools": ["echo"],
+                "hooks": ["before_tool_call"],
+                "providers": ["openai"],
+                "channels": [],
+            },
+            "activation": {"onStartup": True, "events": ["ready"]},
+        }
+        summary = controlplane.inspect(manifest)
+        self.assertEqual(summary["id"], "echo-tool")
+        self.assertEqual(summary["name"], "Echo Tool")
+        self.assertEqual(summary["categories"], ["other"])
+        self.assertEqual(summary["contracts"]["hooks"], ["before_tool_call"])
+        self.assertEqual(summary["activation"], {"onStartup": True, "events": ["ready"]})
+        self.assertEqual(summary["unsupported"], ["hooks", "providers"])
+
+    def test_rejects_malformed_declarations(self):
+        base = {"id": "echo-tool"}
+        cases = [
+            {**base, "contracts": {"tools": "echo"}},
+            {**base, "contracts": {"tools": ["echo", "echo"]}},
+            {**base, "activation": {"onStartup": "sim"}},
+            {**base, "categories": "other"},
+            {**base, "version": 1},
+        ]
+        for manifest in cases:
+            with self.subTest(manifest=manifest), self.assertRaises(ValueError):
+                controlplane.inspect(manifest)
 
 
 class ConfigSchemaTests(unittest.TestCase):
