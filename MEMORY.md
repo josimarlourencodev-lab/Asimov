@@ -6,16 +6,16 @@ Memória persistente do projeto para agentes. Atualize quando uma decisão mudar
 
 - Repositório publicado em `https://github.com/josimarlourencodev-lab/AsimovBot.git`, branch `main`.
 - Migração completa de Go para Python concluída em commits pequenos e incrementais.
-- Testes com `unittest` (42 casos) e smoke test HTTP passaram.
+- Testes com `unittest` (49 casos) e smoke test HTTP passaram.
 
 ## Decisões registradas
 
 - O projeto chama-se **asimovbot**; pacote Python `asimovbot`, documentação em português.
-- **Somente Python**, usando apenas a biblioteca padrão — sem dependências externas obrigatórias. Go, Rust e C++ foram removidos.
+- **Somente Python no núcleo**, usando apenas a biblioteca padrão — sem dependências externas obrigatórias. Node ou outros runtimes podem executar plugins como processos filhos externos via JSON-RPC/MCP; o supervisor e o adaptador continuam em Python.
 - Defaults centralizados em `asimovbot/defaults.json` e carregados por `asimovbot/config.py`. Variáveis de ambiente sobrescrevem apenas os campos listados em `docs/FUNCIONAMENTO.md`.
 - Helpers compartilhados: `asimovbot/collections.py`, `asimovbot/protocol.py`, `asimovbot/rpcline.py`.
 - API HTTP implementada como aplicação WSGI (`asimovbot/httpapi/server.py`), servida por `wsgiref.simple_server`.
-- Estudo do clone OpenClaw: plugins nativos são ESM `in-process` via `register(api)`; não há protocolo de plugin por stdio. Por isso, `openclaw.plugin.json` é control plane e `hybrid.plugin.json` descreve o adaptador Python/MCP.
+- Estudo do clone OpenClaw: plugins nativos são ESM `in-process` via `register(api)`; não há protocolo de plugin por stdio. Por isso, `openclaw.plugin.json` é control plane e `hybrid.plugin.json` descreve o adaptador Python, MCP ou a ponte ESM (`kind: "esm"`), que roda o plugin em runtime externo (Node) e traduz `register(api)`/`registerTool` para JSON-RPC (`examples/esm/bridge.mjs`).
 - Adaptadores Python são iniciados com o interpretador atual (`sys.executable`) e `PYTHONPATH` apontando para a raiz do projeto; `command` vazio no manifesto significa esse modo.
 - Compatibilidade obrigatória: **OpenClaw + MCP + AG-UI**. Hermes contribui só com memória, skills e aprendizado por repetição; **sem Atropos RL**.
 - JSON Schema de ferramentas é publicado como `parameters` (OpenClaw). MCP continua com `inputSchema`; `protocol.schema()` normaliza.
@@ -30,8 +30,8 @@ Memória persistente do projeto para agentes. Atualize quando uma decisão mudar
 ## Limitações conhecidas
 
 - `asimovbot/plugins/json5.py` aceita o subconjunto de JSON5 usado em manifestos (comentários, vírgula trailing, chaves sem aspas, aspas simples) e converte para JSON padrão; números hexadecimais e identificadores Unicode ficam de fora.
-- Plugins ESM/TypeScript do OpenClaw não são executados; use adaptador Python ou MCP stdio.
-- `plugins/controlplane.py` valida identidade, `contracts` (`tools`, `hooks`, `providers`, `channels` e outros) e `activation`; o resumo é exposto em `GET /api/v1/plugins` com `unsupported` para capacidades não executadas. Hooks, providers, canais e `register(api)` continuam fora do runtime do MVP.
+- A ponte ESM (`examples/esm/bridge.mjs`) suporta apenas `registerTool` e `api.config`; hooks, providers e canais não têm runtime no gateway.
+- `plugins/controlplane.py` valida identidade, `contracts` (`tools`, `hooks`, `providers`, `channels` e outros) e `activation`; o resumo é exposto em `GET /api/v1/plugins` com `unsupported` para capacidades não executadas. Hooks, providers e canais continuam fora do runtime do MVP.
 - `Engine.run` usa mutex: execuções são serializadas.
 
 ## Preferências do usuário
