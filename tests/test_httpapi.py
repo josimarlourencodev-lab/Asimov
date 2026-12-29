@@ -48,6 +48,14 @@ class HttpApiTests(unittest.TestCase):
         status, body = call_wsgi(self.app, "GET", "/api/v1/tools")
         self.assertEqual(json.loads(body)["tools"][0]["name"], "echo")
 
+    def test_plugins_control_plane(self):
+        status, body = call_wsgi(self.app, "GET", "/api/v1/plugins")
+        self.assertEqual(status, "200 OK")
+        plugins = json.loads(body)["plugins"]
+        self.assertEqual(plugins[0]["id"], "echo-tool")
+        self.assertEqual(plugins[0]["contracts"]["tools"], ["echo"])
+        self.assertEqual(plugins[0]["unsupported"], [])
+
     def test_call_tool(self):
         body = json.dumps({"name": "echo", "arguments": {"input": "oi"}}).encode("utf-8")
         status, response = call_wsgi(self.app, "POST", "/api/v1/tools/call", body)

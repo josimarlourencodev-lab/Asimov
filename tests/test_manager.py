@@ -155,6 +155,36 @@ class ManagerTests(unittest.TestCase):
                 manager.load()
             manager.close()
 
+    def test_exposes_control_plane_declarations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "hybrid.plugin.json").write_text(json.dumps({
+                "id": "cp-echo",
+                "args": ["-m", "asimovbot.plugin_echo"],
+            }), encoding="utf-8")
+            (directory / "openclaw.plugin.json").write_text(json.dumps({
+                "id": "cp-echo",
+                "configSchema": {"type": "object"},
+                "contracts": {
+                    "tools": ["echo"],
+                    "hooks": ["before_tool_call"],
+                    "providers": ["openai"],
+                },
+                "activation": {"onStartup": True, "events": ["ready"]},
+            }), encoding="utf-8")
+
+            cfg = config.load()
+            cfg["plugin_dir"] = str(directory)
+            manager = Manager(cfg)
+            manager.load()
+            try:
+                summary = manager.control_plane()[0]
+                self.assertEqual(summary["contracts"]["tools"], ["echo"])
+                self.assertEqual(summary["unsupported"], ["hooks", "providers"])
+                self.assertEqual(summary["activation"]["events"], ["ready"])
+            finally:
+                manager.close()
+
     def test_rejects_invalid_plugin_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
