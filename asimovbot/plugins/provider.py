@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 from asimovbot import config, protocol
-from asimovbot.plugins import namespace
+from asimovbot.plugins import namespace, path as path_mod
 from asimovbot.rpcline import RpcLine
 
 
@@ -21,8 +22,10 @@ class Provider:
         self.capabilities: dict = {}
 
     @classmethod
-    def start_python(cls, runtime: dict, command: str, cfg: dict, plugin_config: dict) -> "Provider":
-        client = RpcLine(_build_command(command, runtime), _child_env(cfg, plugin_config), cfg)
+    def start_python(
+        cls, runtime: dict, command: str, cfg: dict, plugin_config: dict, directory: Path
+    ) -> "Provider":
+        client = RpcLine(_build_command(command, runtime, directory), _child_env(cfg, plugin_config), cfg)
         try:
             listed = client.call(cfg["methods"]["tools_list"], {}) or {}
         except Exception:
@@ -31,8 +34,10 @@ class Provider:
         return cls(client, runtime, listed.get("tools", []))
 
     @classmethod
-    def start_mcp(cls, runtime: dict, command: str, cfg: dict, plugin_config: dict) -> "Provider":
-        client = RpcLine(_build_command(command, runtime), _child_env(cfg, plugin_config), cfg)
+    def start_mcp(
+        cls, runtime: dict, command: str, cfg: dict, plugin_config: dict, directory: Path
+    ) -> "Provider":
+        client = RpcLine(_build_command(command, runtime, directory), _child_env(cfg, plugin_config), cfg)
         mcp = cfg["mcp"]
         init_params = {
             "protocolVersion": mcp["protocol_version"],
@@ -84,8 +89,8 @@ class Provider:
         self.client.close()
 
 
-def _build_command(command: str, runtime: dict) -> list[str]:
-    return [command, *runtime.get("args", [])]
+def _build_command(command: str, runtime: dict, directory: Path) -> list[str]:
+    return [command, *path_mod.resolve_args(directory, runtime.get("args", []))]
 
 
 def _child_env(cfg: dict, plugin_config: dict) -> dict:

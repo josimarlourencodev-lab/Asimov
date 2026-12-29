@@ -104,13 +104,17 @@ class RpcLine:
 
     def close(self) -> None:
         with self._lock:
-            for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
-                try:
-                    stream.close()
-                except OSError:
-                    pass
+            try:
+                self.process.stdin.close()
+            except OSError:
+                pass
             try:
                 self.process.wait(timeout=self.cfg["timeouts"]["shutdown_seconds"])
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait(timeout=self.cfg["timeouts"]["shutdown_seconds"])
+            for stream in (self.process.stdout, self.process.stderr):
+                try:
+                    stream.close()
+                except OSError:
+                    pass

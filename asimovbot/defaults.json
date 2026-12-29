@@ -64,6 +64,7 @@
     "manifest_file": "hybrid.plugin.json",
     "openclaw_manifest_file": "openclaw.plugin.json",
     "kind_python": "python",
+    "kind_esm": "esm",
     "kind_mcp": "mcp",
     "default_id": "plugin",
     "config_env_var": "ASIMOV_PLUGIN_CONFIG",

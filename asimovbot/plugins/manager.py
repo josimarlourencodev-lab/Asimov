@@ -45,10 +45,13 @@ class Manager:
         plugin_config = configschema.validate_config(runtime.get("config", {}), schema)
 
         command = path_mod.resolve_command(directory, runtime.get("command", ""))
-        if runtime["kind"] == self.cfg["plugin"]["kind_mcp"]:
-            instance = provider.Provider.start_mcp(runtime, command, self.cfg, plugin_config)
+        plugin = self.cfg["plugin"]
+        if runtime["kind"] == plugin["kind_mcp"]:
+            instance = provider.Provider.start_mcp(runtime, command, self.cfg, plugin_config, directory)
+        elif runtime["kind"] in (plugin["kind_python"], plugin["kind_esm"]):
+            instance = provider.Provider.start_python(runtime, command, self.cfg, plugin_config, directory)
         else:
-            instance = provider.Provider.start_python(runtime, command, self.cfg, plugin_config)
+            raise ValueError(f"kind desconhecido no hybrid.plugin.json: {runtime['kind']}")
 
         instance.descriptors = provider.apply_metadata(
             instance.descriptors, openclaw, self.cfg, instance.remote_names
