@@ -46,7 +46,8 @@
   "rpc": {
     "method_not_found_code": -32601,
     "method_not_found_message": "metodo nao suportado",
-    "max_notifications": 20
+    "max_notifications": 20,
+    "max_stderr_lines": 50
   },
   "mcp": {
     "namespace_separator": "__",
@@ -115,6 +116,7 @@
   },
   "timeouts": {
     "request_seconds": 20,
+    "plugin_read_seconds": 20,
     "shutdown_seconds": 5
   },
   "agui": {
