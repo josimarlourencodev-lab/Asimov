@@ -1,0 +1,23 @@
+{
+  "id": "echo-esm",
+  "name": "Echo ESM",
+  "description": "Plugin ESM de exemplo compatível com OpenClaw",
+  "version": "0.1.0",
+  "categories": ["other"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "prefix": {"type": "string", "default": ""}
+    },
+    "additionalProperties": false
+  },
+  "contracts": {
+    "tools": ["echo_esm"]
+  },
+  "toolMetadata": {
+    "echo_esm": {"replaySafe": true, "loading": "always"}
+  },
+  "activation": {
+    "onStartup": true
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "echo-esm",
+  "kind": "esm",
+  "manifest": "openclaw.plugin.json",
+  "command": "node",
+  "args": ["bridge.mjs", "plugin.mjs"],
+  "config": {"prefix": ""}
+}
