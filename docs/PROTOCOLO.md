@@ -98,6 +98,8 @@ Campos adicionais preservados de `toolMetadata`: `optional`, `sideEffecting`, `w
 - `default_loading` e `default_replay_safe` definem metadados quando ausentes;
 - `configSchema` valida `config` do `hybrid.plugin.json` (defaults, `required`, tipos, `enum`, `additionalProperties`) e o JSON validado é enviado ao adaptador em `ASIMOV_PLUGIN_CONFIG` (`plugin.config_env_var`);
 - tools declaradas em `contracts.tools` precisam existir no runtime, e o runtime não pode inventar tools não declaradas (comparação feita pelos nomes originais, antes do namespace MCP; `deny`/`allow` usam os nomes expostos).
+- `hybrid.plugin.json` aceita `kind`: `python`, `mcp` ou `esm` (ponte externa para `register(api)`); `args` relativos são resolvidos na pasta do plugin.
+- `RpcLine` aplica timeout de leitura em `timeouts.plugin_read_seconds` e registra até `rpc.max_stderr_lines` linhas de `stderr` do adaptador.
 
 ## Eventos AG-UI
 
