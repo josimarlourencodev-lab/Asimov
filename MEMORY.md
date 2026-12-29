@@ -6,7 +6,7 @@ Memória persistente do projeto para agentes. Atualize quando uma decisão mudar
 
 - Repositório publicado em `https://github.com/josimarlourencodev-lab/AsimovBot.git`, branch `main`.
 - Migração completa de Go para Python concluída em commits pequenos e incrementais.
-- Testes com `unittest` (38 casos) e smoke test HTTP passaram.
+- Testes com `unittest` (42 casos) e smoke test HTTP passaram.
 
 ## Decisões registradas
 
@@ -31,7 +31,7 @@ Memória persistente do projeto para agentes. Atualize quando uma decisão mudar
 
 - `asimovbot/plugins/json5.py` aceita o subconjunto de JSON5 usado em manifestos (comentários, vírgula trailing, chaves sem aspas, aspas simples) e converte para JSON padrão; números hexadecimais e identificadores Unicode ficam de fora.
 - Plugins ESM/TypeScript do OpenClaw não são executados; use adaptador Python ou MCP stdio.
-- Hooks, providers, canais e `register(api)` ficaram fora do MVP.
+- `plugins/controlplane.py` valida identidade, `contracts` (`tools`, `hooks`, `providers`, `channels` e outros) e `activation`; o resumo é exposto em `GET /api/v1/plugins` com `unsupported` para capacidades não executadas. Hooks, providers, canais e `register(api)` continuam fora do runtime do MVP.
 - `Engine.run` usa mutex: execuções são serializadas.
 
 ## Preferências do usuário

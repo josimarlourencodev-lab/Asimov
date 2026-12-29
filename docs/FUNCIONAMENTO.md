@@ -174,7 +174,7 @@ Também é possível criar uma skill na mão com `POST /api/v1/skills/create` e 
 
 1. O gateway percorre `plugin_dir` com `Path.rglob()` procurando `hybrid.plugin.json`.
 2. `manifest.apply_defaults()` preenche `id`, `kind` e o nome do manifesto OpenClaw quando faltam.
-3. Se `openclaw.plugin.json` existir, ele é lido como **control plane**: `id` e `configSchema` obrigatórios, ids em `plugin.reserved_ids` rejeitados. `plugins/json5.py` aceita comentários, vírgula trailing, chaves sem aspas e aspas simples antes da validação JSON; `plugins/configschema.py` valida o formato do schema.
+3. Se `openclaw.plugin.json` existir, ele é lido como **control plane**: `id` e `configSchema` obrigatórios, ids em `plugin.reserved_ids` rejeitados. `plugins/json5.py` aceita comentários, vírgula trailing, chaves sem aspas e aspas simples antes da validação JSON; `plugins/configschema.py` valida o formato do schema e `plugins/controlplane.py` valida identidade, `contracts` (`tools`, `hooks`, `providers`, `channels` e outros) e `activation`. O resumo fica disponível em `GET /api/v1/plugins`, com `unsupported` listando capacidades declaradas que não são executadas.
 4. `activation.onStartup` decide se o plugin sobe agora. Se o manifesto não tiver `activation`, o `hybrid.plugin.json` pode liberar com `"activation":{"onStartup":true}`.
 5. `plugins/path.resolve_command()` resolve o comando: com `command` vazio usa `sys.executable` (o interpretador atual); caminhos relativos são procurados na pasta do plugin e no `PATH`.
 6. `configschema.validate_config()` aplica os defaults do `configSchema` à `config` do `hybrid.plugin.json` e valida `required`, tipos, `enum` e `additionalProperties`; uma config inválida aborta a carga antes de iniciar o filho.
@@ -309,6 +309,7 @@ curl -X POST http://localhost:8080/api/v1/tools/call \
 | `tool não declarada no manifesto` | Plugin respondeu uma tool extra | Declare-a ou remova do runtime |
 | `versão MCP não suportada` | Servidor respondeu versão fora de `mcp.supported_protocol_versions` | Atualize a lista em `defaults.json` ou o servidor |
 | `config obrigatório ausente` / `propriedade não permitida` | `config` do `hybrid.plugin.json` diverge do `configSchema` | Ajuste `config` ou o schema do manifesto |
+| `contracts.* deve ser uma lista de nomes` / `activation.onStartup deve ser booleano` | Declaração de control plane malformada | Corrija `contracts` ou `activation` no manifesto |
 | Modelo falha com HTTP 401 | `MODEL_API_KEY` vazio/inválido | Configure a chave e confira `auth_scheme` |
 | Resposta 401 em todas as rotas | `TOKEN` definido sem header | Envie `Authorization: Bearer <token>` |
 | Edge não recebe tarefas | `GATEWAY_URL` errado ou `node_id` diferente | Confira as variáveis e `GET /edge/tasks?node=...` |
@@ -318,5 +319,5 @@ curl -X POST http://localhost:8080/api/v1/tools/call \
 
 - O subconjunto de JSON5 em `asimovbot/plugins/json5.py` cobre comentários, vírgula trailing, chaves sem aspas e aspas simples; números hexadecimais e identificadores Unicode não são suportados.
 - Plugins ESM/TypeScript do OpenClaw não são executados: use adaptador Python ou MCP stdio.
-- Hooks, providers, canais e `register(api)` não estão neste MVP.
+- Hooks, providers, canais e `register(api)` são aceitos como declaração em `contracts` (`unsupported` em `/api/v1/plugins`), mas não são executados neste MVP.
 - `Engine.run` usa um mutex: execuções são serializadas para manter memória e skills consistentes.

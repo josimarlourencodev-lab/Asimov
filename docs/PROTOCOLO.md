@@ -11,6 +11,7 @@ As rotas abaixo vêm de `routes` em `asimovbot/defaults.json`.
 | POST | `/api/v1/webhook` | Webhook para n8n/automação (`chatInput`/`sessionId` → `output`) |
 | GET | `/api/v1/tools` | Lista ferramentas |
 | POST | `/api/v1/tools/call` | Chama uma ferramenta |
+| GET | `/api/v1/plugins` | Resumo de control plane dos plugins (`contracts`, `activation`, `unsupported`) |
 | POST | `/api/v1/memory/remember` | Salva lembrança |
 | GET | `/api/v1/memory/recall?q=...&limit=5` | Busca lembranças |
 | GET | `/api/v1/skills` | Lista skills |

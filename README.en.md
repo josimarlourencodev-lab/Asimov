@@ -43,7 +43,7 @@ OpenBot / client
 - **Easy-to-read code.** Short functions, clear names, and explicit logic.
 - **Reuse.** JSON-RPC, tool results, and config are shared across gateway, plugins, and edge.
 
-> **Compatibility studied in the local clone:** in OpenClaw, native plugins are ESM modules loaded `in-process` via `register(api)` — there is no stdio plugin protocol. What this project reuses is the **manifest** (`id`, `configSchema`, `contracts.tools`, `toolMetadata`, `activation`) and the MCP model. The bridge to Python/MCP adapters over JSON-RPC on stdio is an extension of this project, not an OpenClaw contract. AG-UI/CopilotKit/OpenBot also do not exist in the clone; they are the integration layer defined here.
+> **Compatibility studied in the local clone:** in OpenClaw, native plugins are ESM modules loaded `in-process` via `register(api)` — there is no stdio plugin protocol. What this project reuses is the **manifest** (`id`, `configSchema`, `contracts` — `tools`, `hooks`, `providers`, `channels` as control-plane declarations — `toolMetadata`, `activation`) and the MCP model; non-tool declarations appear in `unsupported` at `GET /api/v1/plugins` and are not executed. The bridge to Python/MCP adapters over JSON-RPC on stdio is an extension of this project, not an OpenClaw contract. AG-UI/CopilotKit/OpenBot also do not exist in the clone; they are the integration layer defined here.
 
 The example manifest `plugins/examples/echo/openclaw.plugin.json` follows this format: `id` and `configSchema` are required, `contracts.tools` lists the implemented names, and `activation.onStartup` is present. Manifests accept valid JSON and the JSON5 subset used by OpenClaw (comments, trailing commas, unquoted keys, and single quotes).
 
