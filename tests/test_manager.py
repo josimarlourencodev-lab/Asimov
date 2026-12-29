@@ -1,4 +1,5 @@
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -233,6 +234,32 @@ for line in sys.stdin:
                     manager.call("ping_esm", {})["content"][0]["text"], "pong"
                 )
                 self.assertEqual(manager.owner("ping_esm"), "esm-stub")
+            finally:
+                manager.close()
+
+    @unittest.skipUnless(shutil.which("node"), "Node indisponivel")
+    def test_loads_native_esm_plugin_via_register_api(self):
+        source = Path(config.PROJECT_ROOT) / "examples" / "esm"
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for item in source.iterdir():
+                shutil.copy2(item, directory / item.name)
+            hybrid = json.loads((directory / "hybrid.plugin.json").read_text(encoding="utf-8"))
+            hybrid["config"] = {"prefix": "esm:"}
+            (directory / "hybrid.plugin.json").write_text(json.dumps(hybrid), encoding="utf-8")
+
+            cfg = config.load()
+            cfg["plugin_dir"] = str(directory)
+            manager = Manager(cfg)
+            manager.load()
+            try:
+                tools = manager.tools()
+                self.assertEqual([item["name"] for item in tools], ["echo_esm"])
+                self.assertTrue(tools[0]["replaySafe"])
+                self.assertEqual(tools[0]["loading"], "always")
+                result = manager.call("echo_esm", {"input": "oi"})
+                self.assertEqual(result["content"][0]["text"], "esm:oi")
+                self.assertEqual(manager.owner("echo_esm"), "echo-esm")
             finally:
                 manager.close()
 
