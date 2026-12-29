@@ -44,6 +44,7 @@ class Server:
             (("POST",), routes["webhook"]): self._webhook,
             (("GET",), routes["tools"]): self._tools,
             (("POST",), routes["tools_call"]): self._call_tool,
+            (("GET",), routes["plugins"]): self._plugins,
             (("POST",), routes["memory_remember"]): self._remember,
             (("GET",), routes["memory_recall"]): self._recall,
             (("GET",), routes["skills"]): self._skills,
@@ -110,6 +111,9 @@ class Server:
 
     def _tools(self, environ: dict, start_response):
         return _respond(start_response, "200 OK", {"tools": self.manager.tools()})
+
+    def _plugins(self, environ: dict, start_response):
+        return _respond(start_response, "200 OK", {"plugins": self.manager.control_plane()})
 
     def _call_tool(self, environ: dict, start_response):
         request = _read_json(environ)

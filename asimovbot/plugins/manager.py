@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from asimovbot import protocol
-from asimovbot.plugins import configschema, manifest as manifest_mod
+from asimovbot.plugins import configschema, controlplane, manifest as manifest_mod
 from asimovbot.plugins import path as path_mod
 from asimovbot.plugins import policy, provider
 
@@ -18,6 +18,7 @@ class Manager:
         self.registry: dict[str, provider.Provider] = {}
         self.owners: dict[str, str] = {}
         self.descriptors: list[dict] = []
+        self.control: dict[str, dict] = {}
 
     def load(self) -> None:
         root = Path(self.cfg["plugin_dir"])
@@ -37,6 +38,8 @@ class Manager:
         openclaw = manifest_mod.load_openclaw(directory, runtime["manifest"], self.cfg)
         if not _on_startup(runtime, openclaw):
             return
+        if openclaw:
+            self.control[plugin_id] = controlplane.inspect(openclaw)
 
         schema = openclaw["configSchema"] if openclaw else {"type": "object"}
         plugin_config = configschema.validate_config(runtime.get("config", {}), schema)
@@ -70,6 +73,9 @@ class Manager:
 
     def tools(self) -> list[dict]:
         return list(self.descriptors)
+
+    def control_plane(self) -> list[dict]:
+        return [self.control[key] for key in sorted(self.control)]
 
     def call(self, name: str, arguments: Any) -> dict:
         instance = self.registry.get(name)

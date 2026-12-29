@@ -24,6 +24,7 @@
     "webhook": "/api/v1/webhook",
     "tools": "/api/v1/tools",
     "tools_call": "/api/v1/tools/call",
+    "plugins": "/api/v1/plugins",
     "memory_remember": "/api/v1/memory/remember",
     "memory_recall": "/api/v1/memory/recall",
     "skills": "/api/v1/skills",
