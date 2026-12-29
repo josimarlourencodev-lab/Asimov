@@ -5,6 +5,7 @@ from pathlib import Path
 
 from asimovbot import config, protocol
 from asimovbot.plugins import configschema, controlplane, json5, manifest as manifest_mod
+from asimovbot.plugins import path as path_mod
 from asimovbot.plugins import namespace, policy, provider
 
 
@@ -110,6 +111,17 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(policy.can_expose(descriptor, manifest, self.cfg, names))
         self.cfg["tool_policy"]["deny"] = ["mcp-echo__echo"]
         self.assertFalse(policy.can_expose(descriptor, manifest, self.cfg, names))
+
+
+class PathTests(unittest.TestCase):
+    def test_resolve_args_keeps_flags_and_resolves_local_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "bridge.mjs").write_text("// ponte", encoding="utf-8")
+            self.assertEqual(
+                path_mod.resolve_args(directory, ["-m", "asimovbot.plugin_echo", "bridge.mjs"]),
+                ["-m", "asimovbot.plugin_echo", str(directory / "bridge.mjs")],
+            )
 
 
 class ControlPlaneTests(unittest.TestCase):

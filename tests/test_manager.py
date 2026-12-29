@@ -185,6 +185,57 @@ class ManagerTests(unittest.TestCase):
             finally:
                 manager.close()
 
+    def test_rejects_unknown_kind(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "hybrid.plugin.json").write_text(json.dumps({
+                "id": "ruim",
+                "kind": "desconhecido",
+                "activation": {"onStartup": True},
+                "args": ["-m", "asimovbot.plugin_echo"],
+            }), encoding="utf-8")
+            cfg = config.load()
+            cfg["plugin_dir"] = str(directory)
+            manager = Manager(cfg)
+            with self.assertRaisesRegex(ValueError, "kind desconhecido"):
+                manager.load()
+            manager.close()
+
+    def test_loads_esm_kind_with_jsonrpc_adapter(self):
+        stub = '''import json
+import sys
+
+for line in sys.stdin:
+    msg = json.loads(line)
+    if "method" not in msg:
+        continue
+    if msg["method"] == "tools/list":
+        result = {"tools": [{"name": "ping_esm", "description": "ESM", "parameters": {"type": "object"}}]}
+    else:
+        result = {"content": [{"type": "text", "text": "pong"}], "isError": False}
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}) + "\\n")
+    sys.stdout.flush()
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "bridge.py").write_text(stub, encoding="utf-8")
+            (directory / "hybrid.plugin.json").write_text(json.dumps({
+                "id": "esm-stub", "kind": "esm", "activation": {"onStartup": True},
+                "args": ["bridge.py"],
+            }), encoding="utf-8")
+            cfg = config.load()
+            cfg["plugin_dir"] = str(directory)
+            manager = Manager(cfg)
+            manager.load()
+            try:
+                self.assertEqual([item["name"] for item in manager.tools()], ["ping_esm"])
+                self.assertEqual(
+                    manager.call("ping_esm", {})["content"][0]["text"], "pong"
+                )
+                self.assertEqual(manager.owner("ping_esm"), "esm-stub")
+            finally:
+                manager.close()
+
     def test_rejects_invalid_plugin_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
