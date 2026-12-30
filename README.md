@@ -1,4 +1,4 @@
-# asimovbot
+# asimov
 
 > **Idioma / Language:** **Português** | [English](README.en.md)
 
