@@ -244,7 +244,7 @@ Com `kind: "esm"` no `hybrid.plugin.json`, o gateway executa o plugin ESM do Ope
 }
 ```
 
-A ponte repassa `ASIMOV_PLUGIN_CONFIG` em `api.config`, converte `api.registerTool()` em tools listadas e devolve resultados no formato `{content: [...], isError}`. `contracts.tools` e `toolMetadata` continuam no `openclaw.plugin.json` e seguem as mesmas regras de validação e policy dos adaptadores Python.
+A ponte repassa `ASIMOV_PLUGIN_CONFIG` em `api.config`, converte `api.registerTool()` em tools listadas e devolve resultados no formato `{content: [...], isError}`. Também expõe `registerHook()`, `registerProvider()`, `registerChannel()` e `api.on()` pelos métodos `hooks/*`, `providers/*` e `channels/*`. `contracts` e `toolMetadata` continuam no `openclaw.plugin.json` e seguem as mesmas regras de validação e policy dos adaptadores Python.
 
 ## 8. AG-UI / OpenBot
 
@@ -336,6 +336,6 @@ curl -X POST http://localhost:8080/api/v1/tools/call \
 ## 13. Limitações
 
 - O subconjunto de JSON5 em `asimovbot/plugins/json5.py` cobre comentários, vírgula trailing, chaves sem aspas e aspas simples; números hexadecimais e identificadores Unicode não são suportados.
-- Plugins ESM/TypeScript do OpenClaw rodam como processo filho externo (ex.: Node) via ponte JSON-RPC (`examples/esm/`); o núcleo continua Python puro. Apenas `registerTool` é suportado pela ponte.
-- Hooks, providers e canais são aceitos como declaração em `contracts` (`unsupported` em `/api/v1/plugins`), mas não são executados neste MVP.
+- Plugins ESM/TypeScript do OpenClaw rodam como processo filho externo (ex.: Node) via ponte JSON-RPC (`examples/esm/`); o núcleo continua Python puro. A ponte suporta `registerTool`, `registerHook`, `registerProvider`, `registerChannel` e `on()`.
+- Hooks, providers e canais declarados são carregados e executados por JSON-RPC; capacidades fora de `plugin.supported_contracts` aparecem em `unsupported` em `/api/v1/plugins`.
 - `Engine.run` usa um mutex: execuções são serializadas para manter memória e skills consistentes.

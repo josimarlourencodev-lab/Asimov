@@ -11,7 +11,13 @@ As rotas abaixo vêm de `routes` em `asimovbot/defaults.json`.
 | POST | `/api/v1/webhook` | Webhook para n8n/automação (`chatInput`/`sessionId` → `output`) |
 | GET | `/api/v1/tools` | Lista ferramentas |
 | POST | `/api/v1/tools/call` | Chama uma ferramenta |
-| GET | `/api/v1/plugins` | Resumo de control plane dos plugins (`contracts`, `activation`, `unsupported`) |
+| GET | `/api/v1/plugins` | Resumo de control plane dos plugins (`contracts`, `activation`, `unsupported`, `runtime`) |
+| POST | `/api/v1/hooks/call` | Executa um hook (`name`, `payload`) |
+| GET | `/api/v1/providers` | Lista providers carregados |
+| POST | `/api/v1/providers/call` | Chama um provider (`name`, `payload`) |
+| GET | `/api/v1/channels` | Lista canais carregados |
+| POST | `/api/v1/channels/send` | Envia mensagem por canal (`name`, `message`) |
+| POST | `/api/v1/channels/inbound` | Recebe mensagem de canal, roda o agente e opcionalmente responde |
 | POST | `/api/v1/memory/remember` | Salva lembrança |
 | GET | `/api/v1/memory/recall?q=...&limit=5` | Busca lembranças |
 | GET | `/api/v1/skills` | Lista skills |
@@ -98,6 +104,7 @@ Campos adicionais preservados de `toolMetadata`: `optional`, `sideEffecting`, `w
 - `default_loading` e `default_replay_safe` definem metadados quando ausentes;
 - `configSchema` valida `config` do `hybrid.plugin.json` (defaults, `required`, tipos, `enum`, `additionalProperties`) e o JSON validado é enviado ao adaptador em `ASIMOV_PLUGIN_CONFIG` (`plugin.config_env_var`);
 - tools declaradas em `contracts.tools` precisam existir no runtime, e o runtime não pode inventar tools não declaradas (comparação feita pelos nomes originais, antes do namespace MCP; `deny`/`allow` usam os nomes expostos).
+- `contracts.hooks`, `contracts.providers` e `contracts.channels` seguem a mesma validação: se declarados, o runtime precisa listar os mesmos nomes (`hooks/list`, `providers/list`, `channels/list`).
 - `hybrid.plugin.json` aceita `kind`: `python`, `mcp` ou `esm` (ponte externa para `register(api)`); `args` relativos são resolvidos na pasta do plugin.
 - `RpcLine` aplica timeout de leitura em `timeouts.plugin_read_seconds` e registra até `rpc.max_stderr_lines` linhas de `stderr` do adaptador.
 

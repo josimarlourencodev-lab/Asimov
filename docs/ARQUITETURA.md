@@ -15,7 +15,7 @@ O `asimovbot` é escrito **somente em Python**, usando apenas a biblioteca padr�
 
 1. **Somente Python, sem dependências externas.** `http.server`, `urllib.request`, `json`, `subprocess`, `threading` e `unittest` cobrem tudo. Isso facilita rodar na Pi Zero 2 W e em containers mínimos.
 2. **Um único lugar para defaults.** `asimovbot/defaults.json` é lido por `config.load()`. Nenhum módulo repete portas, rotas, métodos ou limites.
-3. **Compatibilidade OpenClaw: control plane + adaptadores externos.** O clone usa plugins ESM carregados `in-process` e registrados via `register(api)`; não existe protocolo nativo de plugin por stdio. Aqui o `openclaw.plugin.json` é lido como *control plane* (identidade, `configSchema`, `contracts` — incluindo `tools`, `hooks`, `providers`, `channels` — `toolMetadata`, `activation`) e o `hybrid.plugin.json` diz como executar o adaptador Python, MCP ou a ponte ESM (`kind: "esm"`) como processo filho. `controlplane.py` valida e resume essas declarações; capacidades não-tool aparecem em `unsupported` e não são executadas.
+3. **Compatibilidade OpenClaw: control plane + adaptadores externos.** O clone usa plugins ESM carregados `in-process` e registrados via `register(api)`; não existe protocolo nativo de plugin por stdio. Aqui o `openclaw.plugin.json` é lido como *control plane* (identidade, `configSchema`, `contracts` — incluindo `tools`, `hooks`, `providers`, `channels` — `toolMetadata`, `activation`) e o `hybrid.plugin.json` diz como executar o adaptador Python, MCP ou a ponte ESM (`kind: "esm"`) como processo filho. `controlplane.py` valida e resume essas declarações; contratos declarados como suportados são carregados do runtime; capacidades fora de `plugin.supported_contracts` aparecem em `unsupported`.
 4. **MCP mantém o transporte por stdio.** É o mesmo modelo do clone: `initialize` (com validação de `protocolVersion` e `capabilities`), notificação `notifications/initialized`, `tools/list` e `tools/call`. `RpcLine` também lida com notificações e `ping` iniciados pelo servidor e normaliza `isError`.
 5. **AG-UI para o OpenBot.** O endpoint `/agui` emite eventos SSE com o resultado de `agent.run`. O clone não contém AG-UI/CopilotKit/OpenBot; essa integração é própria deste projeto.
 6. **Edge por HTTP.** O agente edge registra-se, consulta tarefas e devolve resultados. O mesmo gateway serve local ou na nuvem.
@@ -64,8 +64,8 @@ Os nomes dos arquivos vêm de `data_files` em `defaults.json`.
 ## Limitações conhecidas
 
 - `asimovbot/plugins/json5.py` converte um subconjunto de JSON5 (comentários `//` e `/* */`, vírgula trailing, chaves sem aspas, aspas simples) para JSON antes da validação; recursos como números hexadecimais ou identificadores Unicode ficam fora desse subconjunto.
-- Plugins nativos do OpenClaw (ESM/TypeScript) rodam como processo filho externo (ex.: Node) por meio da ponte JSON-RPC em `examples/esm/bridge.mjs`, que traduz `register(api)` / `registerTool` para `tools/list` e `tools/call`. O supervisor, o transporte e a policy continuam em Python puro.
-- Hooks, providers e canais são validados como declaração de control plane, mas não são executados neste MVP; apenas registro de tools.
+- Plugins nativos do OpenClaw (ESM/TypeScript) rodam como processo filho externo (ex.: Node) por meio da ponte JSON-RPC em `examples/esm/bridge.mjs`, que traduz `register(api)` para `tools/*`, `hooks/*`, `providers/*` e `channels/*`. O supervisor, o transporte e a policy continuam em Python puro.
+- `hooks`, `providers` e `channels` declarados no manifesto são carregados por JSON-RPC (`hooks/list|call`, `providers/list|call`, `channels/list|send`). Hooks suportam `before_tool_call` (pode bloquear ou alterar payload) e `after_tool_call` (pode substituir resultado).
 
 ## Fora do MVP
 

@@ -6,7 +6,7 @@ Memória persistente do projeto para agentes. Atualize quando uma decisão mudar
 
 - Repositório publicado em `https://github.com/josimarlourencodev-lab/AsimovBot.git`, branch `main`.
 - Migração completa de Go para Python concluída em commits pequenos e incrementais.
-- Testes com `unittest` (49 casos) e smoke test HTTP passaram.
+- Testes com `unittest` (52 casos) e smoke test HTTP passaram.
 
 ## Decisões registradas
 
@@ -30,8 +30,8 @@ Memória persistente do projeto para agentes. Atualize quando uma decisão mudar
 ## Limitações conhecidas
 
 - `asimovbot/plugins/json5.py` aceita o subconjunto de JSON5 usado em manifestos (comentários, vírgula trailing, chaves sem aspas, aspas simples) e converte para JSON padrão; números hexadecimais e identificadores Unicode ficam de fora.
-- A ponte ESM (`examples/esm/bridge.mjs`) suporta apenas `registerTool` e `api.config`; hooks, providers e canais não têm runtime no gateway.
-- `plugins/controlplane.py` valida identidade, `contracts` (`tools`, `hooks`, `providers`, `channels` e outros) e `activation`; o resumo é exposto em `GET /api/v1/plugins` com `unsupported` para capacidades não executadas. Hooks, providers e canais continuam fora do runtime do MVP.
+- A ponte ESM (`examples/esm/bridge.mjs`) suporta `registerTool`, `registerHook`, `registerProvider`, `registerChannel`, `on()` e `api.config`.
+- `plugins/controlplane.py` valida identidade, `contracts` e `activation`; `plugin.supported_contracts` define o que tem runtime. Hooks, providers e canais declarados são carregados por JSON-RPC (`hooks/list|call`, `providers/list|call`, `channels/list|send`); capacidades fora da lista suportada aparecem em `unsupported`.
 - `Engine.run` usa mutex: execuções são serializadas.
 
 ## Preferências do usuário
