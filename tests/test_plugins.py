@@ -125,6 +125,9 @@ class PathTests(unittest.TestCase):
 
 
 class ControlPlaneTests(unittest.TestCase):
+    def setUp(self):
+        self.cfg = config.load()
+
     def test_inspect_summarizes_declared_capabilities(self):
         manifest = {
             "id": "echo-tool",
@@ -139,13 +142,20 @@ class ControlPlaneTests(unittest.TestCase):
             },
             "activation": {"onStartup": True, "events": ["ready"]},
         }
-        summary = controlplane.inspect(manifest)
+        summary = controlplane.inspect(manifest, self.cfg)
         self.assertEqual(summary["id"], "echo-tool")
         self.assertEqual(summary["name"], "Echo Tool")
         self.assertEqual(summary["categories"], ["other"])
         self.assertEqual(summary["contracts"]["hooks"], ["before_tool_call"])
         self.assertEqual(summary["activation"], {"onStartup": True, "events": ["ready"]})
-        self.assertEqual(summary["unsupported"], ["hooks", "providers"])
+        self.assertEqual(summary["unsupported"], [])
+
+    def test_lists_unknown_contracts_as_unsupported(self):
+        manifest = {
+            "id": "echo-tool",
+            "contracts": {"sessions": ["persist"], "channels": []},
+        }
+        self.assertEqual(controlplane.inspect(manifest, self.cfg)["unsupported"], ["sessions"])
 
     def test_rejects_malformed_declarations(self):
         base = {"id": "echo-tool"}
@@ -158,7 +168,7 @@ class ControlPlaneTests(unittest.TestCase):
         ]
         for manifest in cases:
             with self.subTest(manifest=manifest), self.assertRaises(ValueError):
-                controlplane.inspect(manifest)
+                controlplane.inspect(manifest, self.cfg)
 
 
 class ConfigSchemaTests(unittest.TestCase):

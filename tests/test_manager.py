@@ -120,8 +120,11 @@ class ManagerTests(unittest.TestCase):
                 self.assertIs(tools[0]["optional"], False)
                 self.assertTrue(tools[0]["replaySafe"])
                 self.assertEqual(tools[0]["loading"], "eager")
-                self.assertEqual(manager.providers[0].protocol_version, "2025-03-26")
-                self.assertEqual(manager.providers[0].capabilities, {"tools": {}})
+                self.assertEqual(manager.providers(), [])
+                self.assertEqual(manager.channels(), [])
+                instance = next(iter(manager.instances))
+                self.assertEqual(instance.protocol_version, "2025-03-26")
+                self.assertEqual(instance.capabilities, {"tools": {}})
 
                 result = manager.call("mcp-echo__echo", {"input": "oi"})
                 self.assertEqual(result["content"][0]["text"], "ok:oi")
@@ -139,7 +142,7 @@ class ManagerTests(unittest.TestCase):
                     manager.call("mcp-echo__echo", {"input": "erro-vazio"})["content"][0]["text"],
                     "erro na ferramenta MCP",
                 )
-                notifications = manager.providers[0].client.notifications
+                notifications = instance.client.notifications
                 self.assertEqual(notifications[0]["method"], "notifications/message")
             finally:
                 manager.close()
@@ -157,11 +160,32 @@ class ManagerTests(unittest.TestCase):
             manager.close()
 
     def test_exposes_control_plane_declarations(self):
+        stub = '''import json
+import sys
+
+for line in sys.stdin:
+    msg = json.loads(line)
+    method = msg.get("method")
+    if not method:
+        continue
+    if method == "tools/list":
+        result = {"tools": [{"name": "echo", "description": "Echo", "parameters": {"type": "object"}}]}
+    elif method == "hooks/list":
+        result = {"hooks": ["before_tool_call"]}
+    elif method == "providers/list":
+        result = {"providers": ["openai"]}
+    else:
+        result = {}
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}) + "\\n")
+    sys.stdout.flush()
+'''
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
+            (directory / "bridge.py").write_text(stub, encoding="utf-8")
             (directory / "hybrid.plugin.json").write_text(json.dumps({
                 "id": "cp-echo",
-                "args": ["-m", "asimovbot.plugin_echo"],
+                "activation": {"onStartup": True},
+                "args": ["bridge.py"],
             }), encoding="utf-8")
             (directory / "openclaw.plugin.json").write_text(json.dumps({
                 "id": "cp-echo",
@@ -181,8 +205,10 @@ class ManagerTests(unittest.TestCase):
             try:
                 summary = manager.control_plane()[0]
                 self.assertEqual(summary["contracts"]["tools"], ["echo"])
-                self.assertEqual(summary["unsupported"], ["hooks", "providers"])
+                self.assertEqual(summary["unsupported"], [])
                 self.assertEqual(summary["activation"]["events"], ["ready"])
+                self.assertEqual(summary["runtime"]["hooks"], ["before_tool_call"])
+                self.assertEqual(summary["runtime"]["providers"], ["openai"])
             finally:
                 manager.close()
 
@@ -263,6 +289,77 @@ for line in sys.stdin:
             finally:
                 manager.close()
 
+    def test_hooks_providers_and_channels(self):
+        stub = """import json
+import sys
+
+for line in sys.stdin:
+    msg = json.loads(line)
+    method = msg.get('method')
+    if not method:
+        continue
+    if method == 'tools/list':
+        result = {'tools': [{'name': 'echo', 'description': 'Echo', 'parameters': {'type': 'object'}}]}
+    elif method == 'hooks/list':
+        result = {'hooks': ['before_tool_call', 'after_tool_call']}
+    elif method == 'hooks/call':
+        name = msg['params']['name']
+        payload = msg['params']['payload']
+        if name == 'before_tool_call' and payload.get('arguments', {}).get('block'):
+            result = {'block': True, 'reason': 'bloqueado'}
+        elif name == 'after_tool_call':
+            out = dict(payload['result'])
+            out['hooked'] = True
+            result = {'result': out}
+        else:
+            result = {'payload': payload}
+    elif method == 'providers/list':
+        result = {'providers': ['demo.model']}
+    elif method == 'providers/call':
+        result = {'provider': msg['params']['name'], 'ok': True}
+    elif method == 'channels/list':
+        result = {'channels': ['telegram']}
+    elif method == 'channels/send':
+        result = {'sent': True, 'channel': msg['params']['name'], 'message': msg['params']['message']}
+    else:
+        result = {}
+    sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': msg['id'], 'result': result}) + '\\n')
+    sys.stdout.flush()
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / 'bridge.py').write_text(stub, encoding='utf-8')
+            (directory / 'hybrid.plugin.json').write_text(json.dumps({
+                'id': 'ext', 'activation': {'onStartup': True}, 'args': ['bridge.py'],
+            }), encoding='utf-8')
+            (directory / 'openclaw.plugin.json').write_text(json.dumps({
+                'id': 'ext', 'configSchema': {'type': 'object'},
+                'contracts': {
+                    'tools': ['echo'],
+                    'hooks': ['before_tool_call', 'after_tool_call'],
+                    'providers': ['demo.model'],
+                    'channels': ['telegram'],
+                },
+                'activation': {'onStartup': True},
+            }), encoding='utf-8')
+            cfg = config.load()
+            cfg['plugin_dir'] = str(directory)
+            manager = Manager(cfg)
+            manager.load()
+            try:
+                self.assertEqual([x['name'] for x in manager.providers()], ['demo.model'])
+                self.assertEqual([x['name'] for x in manager.channels()], ['telegram'])
+                self.assertEqual(manager.hooks()[0]['name'], 'after_tool_call')
+                blocked = manager.call('echo', {'input': 'oi', 'block': True})
+                self.assertTrue(blocked['isError'])
+                self.assertIn('bloqueado', blocked['content'][0]['text'])
+                ok = manager.call('echo', {'input': 'oi'})
+                self.assertTrue(ok.get('hooked'))
+                self.assertEqual(manager.call_provider('demo.model', {'prompt': 'x'})['ok'], True)
+                self.assertEqual(manager.send_channel('telegram', {'text': 'ola'})['sent'], True)
+            finally:
+                manager.close()
+
     def test_rejects_invalid_plugin_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -273,7 +370,7 @@ for line in sys.stdin:
             manager = Manager(cfg)
             with self.assertRaisesRegex(ValueError, "propriedade não permitida"):
                 manager.load()
-            self.assertEqual(manager.providers, [])
+            self.assertEqual(manager.instances, [])
 
 
 if __name__ == "__main__":
