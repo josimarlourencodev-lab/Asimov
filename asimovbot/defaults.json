@@ -25,6 +25,12 @@
     "tools": "/api/v1/tools",
     "tools_call": "/api/v1/tools/call",
     "plugins": "/api/v1/plugins",
+    "hooks_call": "/api/v1/hooks/call",
+    "providers": "/api/v1/providers",
+    "providers_call": "/api/v1/providers/call",
+    "channels": "/api/v1/channels",
+    "channels_send": "/api/v1/channels/send",
+    "channels_inbound": "/api/v1/channels/inbound",
     "memory_remember": "/api/v1/memory/remember",
     "memory_recall": "/api/v1/memory/recall",
     "skills": "/api/v1/skills",
@@ -68,7 +74,30 @@
     "kind_mcp": "mcp",
     "default_id": "plugin",
     "config_env_var": "ASIMOV_PLUGIN_CONFIG",
-    "reserved_ids": ["core", "gateway", "edge", "system"]
+    "reserved_ids": ["core", "gateway", "edge", "system"],
+    "supported_contracts": ["tools", "hooks", "providers", "channels"]
+  },
+  "contracts": {
+    "hooks": {
+      "list_method": "hooks/list",
+      "call_method": "hooks/call",
+      "list_key": "hooks",
+      "before_tool_call": "before_tool_call",
+      "after_tool_call": "after_tool_call",
+      "block_field": "block",
+      "reason_field": "reason"
+    },
+    "providers": {
+      "list_method": "providers/list",
+      "call_method": "providers/call",
+      "list_key": "providers"
+    },
+    "channels": {
+      "list_method": "channels/list",
+      "send_method": "channels/send",
+      "list_key": "channels",
+      "inbound_reply_default": true
+    }
   },
   "tool_policy": {
     "deny": [],

@@ -37,20 +37,21 @@ def load_openclaw(dir_path: Path, filename: str, cfg: dict) -> dict | None:
     configschema.validate_schema(manifest["configSchema"])
     if contains(cfg["plugin"]["reserved_ids"], manifest["id"]):
         raise ValueError(f"id reservado: {manifest['id']}")
-    controlplane.inspect(manifest)
+    controlplane.inspect(manifest, cfg)
     return manifest
 
 
-def validate_declared(runtime_names: list[str], manifest: dict | None) -> None:
+def validate_declared(runtime_names: list[str], manifest: dict | None, contract: str = "tools") -> None:
     if manifest is None:
         return
-    declared = manifest.get("contracts", {}).get("tools", [])
+    label = contract[:-1] if contract.endswith("s") else contract
+    declared = manifest.get("contracts", {}).get(contract, [])
     for name in declared:
         if name not in runtime_names:
-            raise ValueError(f"tool declarada sem implementação: {name}")
+            raise ValueError(f"{label} declarada sem implementação: {name}")
     for name in runtime_names:
         if name not in declared:
-            raise ValueError(f"tool não declarada no manifesto: {name}")
+            raise ValueError(f"{label} não declarada no manifesto: {name}")
 
 
 def tool_names(descriptors: list[dict], remote_names: dict | None = None) -> list[str]:

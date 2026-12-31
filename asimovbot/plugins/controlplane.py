@@ -5,15 +5,16 @@ from __future__ import annotations
 IDENTITY_STRINGS = ("name", "description", "version")
 
 
-def inspect(manifest: dict) -> dict:
+def inspect(manifest: dict, cfg: dict) -> dict:
     """Valida identidade, contracts e activation sem executar o plugin."""
     contracts = _contracts(manifest)
     activation = _activation(manifest)
+    supported = cfg["plugin"]["supported_contracts"]
     summary = {
         "id": manifest["id"],
         "contracts": contracts,
         "activation": activation,
-        "unsupported": [key for key in sorted(contracts) if key != "tools" and contracts[key]],
+        "unsupported": [key for key in sorted(contracts) if key not in supported and contracts[key]],
     }
     for field in IDENTITY_STRINGS:
         value = manifest.get(field)
