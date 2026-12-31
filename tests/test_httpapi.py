@@ -56,6 +56,36 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(plugins[0]["contracts"]["tools"], ["echo"])
         self.assertEqual(plugins[0]["unsupported"], [])
 
+    def test_hooks_providers_and_channels_routes(self):
+        self.manager.run_hook = mock.Mock(return_value=({"x": 1}, {"ok": True}))
+        self.manager.providers = mock.Mock(return_value=[{"name": "demo.model", "owner": "p"}])
+        self.manager.channels = mock.Mock(return_value=[{"name": "telegram", "owner": "p"}])
+        self.manager.call_provider = mock.Mock(return_value={"provider": "demo.model", "ok": True})
+        self.manager.send_channel = mock.Mock(return_value={"sent": True})
+        self.engine.run.return_value = {"session_id": "channel:telegram", "output": "ola", "steps": 0, "tools": []}
+
+        status, body = call_wsgi(self.app, "POST", "/api/v1/hooks/call", b'{"name":"before_tool_call","payload":{}}')
+        self.assertEqual(status, "200 OK")
+        self.assertTrue(json.loads(body)["ok"])
+
+        status, body = call_wsgi(self.app, "GET", "/api/v1/providers")
+        self.assertEqual(json.loads(body)["providers"][0]["name"], "demo.model")
+
+        status, body = call_wsgi(self.app, "POST", "/api/v1/providers/call", b'{"name":"demo.model","payload":{"prompt":"x"}}')
+        self.assertEqual(json.loads(body)["ok"], True)
+
+        status, body = call_wsgi(self.app, "GET", "/api/v1/channels")
+        self.assertEqual(json.loads(body)["channels"][0]["name"], "telegram")
+
+        status, body = call_wsgi(self.app, "POST", "/api/v1/channels/send", b'{"name":"telegram","message":{"text":"oi"}}')
+        self.assertEqual(json.loads(body)["sent"], True)
+
+        status, body = call_wsgi(self.app, "POST", "/api/v1/channels/inbound", b'{"name":"telegram","text":"oi"}')
+        data = json.loads(body)
+        self.assertEqual(data["channel"], "telegram")
+        self.assertEqual(data["run"]["output"], "ola")
+        self.manager.send_channel.assert_called_with("telegram", {"text": "ola", "session_id": "channel:telegram"})
+
     def test_call_tool(self):
         body = json.dumps({"name": "echo", "arguments": {"input": "oi"}}).encode("utf-8")
         status, response = call_wsgi(self.app, "POST", "/api/v1/tools/call", body)
