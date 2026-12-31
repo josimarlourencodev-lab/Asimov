@@ -45,6 +45,12 @@ class Server:
             (("GET",), routes["tools"]): self._tools,
             (("POST",), routes["tools_call"]): self._call_tool,
             (("GET",), routes["plugins"]): self._plugins,
+            (("POST",), routes["hooks_call"]): self._call_hook,
+            (("GET",), routes["providers"]): self._providers,
+            (("POST",), routes["providers_call"]): self._call_provider,
+            (("GET",), routes["channels"]): self._channels,
+            (("POST",), routes["channels_send"]): self._send_channel,
+            (("POST",), routes["channels_inbound"]): self._inbound_channel,
             (("POST",), routes["memory_remember"]): self._remember,
             (("GET",), routes["memory_recall"]): self._recall,
             (("GET",), routes["skills"]): self._skills,
@@ -119,6 +125,46 @@ class Server:
         request = _read_json(environ)
         result = self.manager.call(request.get("name", ""), request.get("arguments", {}))
         return _respond(start_response, "200 OK", result)
+
+    def _call_hook(self, environ: dict, start_response):
+        request = _read_json(environ)
+        payload, result = self.manager.run_hook(request.get("name", ""), request.get("payload", {}))
+        return _respond(start_response, "200 OK", {"ok": result is not None, "payload": payload, "result": result})
+
+    def _providers(self, environ: dict, start_response):
+        return _respond(start_response, "200 OK", {"providers": self.manager.providers()})
+
+    def _call_provider(self, environ: dict, start_response):
+        request = _read_json(environ)
+        return _respond(start_response, "200 OK", self.manager.call_provider(
+            request.get("name", ""), request.get("payload", {})
+        ))
+
+    def _channels(self, environ: dict, start_response):
+        return _respond(start_response, "200 OK", {"channels": self.manager.channels()})
+
+    def _send_channel(self, environ: dict, start_response):
+        request = _read_json(environ)
+        return _respond(start_response, "200 OK", self.manager.send_channel(
+            request.get("name", ""), request.get("message", {})
+        ))
+
+    def _inbound_channel(self, environ: dict, start_response):
+        request = _read_json(environ)
+        channel = request.get("name") or request.get("channel") or ""
+        message = request.get("message")
+        if message is None:
+            message = {"text": request.get("text", ""), "from": request.get("from", "")}
+        run = {
+            "session_id": request.get("session_id") or f"channel:{channel}",
+            "input": request.get("input") or message.get("text", ""),
+            "max_steps": request.get("max_steps") or 0,
+        }
+        result = self.engine.run(run) if run["input"] else {"session_id": run["session_id"], "output": "", "steps": 0, "tools": []}
+        delivery = None
+        if request.get("reply", self.cfg["contracts"]["channels"]["inbound_reply_default"]) and result.get("output"):
+            delivery = self.manager.send_channel(channel, {"text": result["output"], "session_id": result["session_id"]})
+        return _respond(start_response, "200 OK", {"channel": channel, "run": result, "delivery": delivery})
 
     def _remember(self, environ: dict, start_response):
         request = _read_json(environ)

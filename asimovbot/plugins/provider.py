@@ -85,6 +85,20 @@ class Provider:
             return protocol.error_result(text or cfg["mcp"]["tool_error_message"])
         return result
 
+    def list_names(self, method: str, key: str) -> list[str]:
+        result = self.client.call(method, {}) or {}
+        items = result.get(key, [])
+        names = []
+        for item in items:
+            if isinstance(item, str):
+                names.append(item)
+            elif isinstance(item, dict) and item.get("name"):
+                names.append(item["name"])
+        return names
+
+    def call_contract(self, method: str, params: dict) -> Any:
+        return self.client.call(method, params)
+
     def close(self) -> None:
         self.client.close()
 
