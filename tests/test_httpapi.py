@@ -86,6 +86,22 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(data["run"]["output"], "ola")
         self.manager.send_channel.assert_called_with("telegram", {"text": "ola", "session_id": "channel:telegram"})
 
+    def test_mcp_operations_routes(self):
+        self.manager.mcp_operations = mock.Mock(return_value=[{"operation": "resources_read", "owner": "mcp-echo"}])
+        self.manager.call_mcp = mock.Mock(return_value={"contents": [{"uri": "memo://nota", "text": "conteudo"}]})
+
+        status, body = call_wsgi(self.app, "GET", "/api/v1/mcp")
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(json.loads(body)["operations"][0]["operation"], "resources_read")
+
+        status, body = call_wsgi(
+            self.app, "POST", "/api/v1/mcp/call",
+            b'{"operation":"resources_read","params":{"uri":"memo://nota"}}',
+        )
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(json.loads(body)["response"]["contents"][0]["text"], "conteudo")
+        self.manager.call_mcp.assert_called_with("resources_read", {"uri": "memo://nota"})
+
     def test_call_tool(self):
         body = json.dumps({"name": "echo", "arguments": {"input": "oi"}}).encode("utf-8")
         status, response = call_wsgi(self.app, "POST", "/api/v1/tools/call", body)

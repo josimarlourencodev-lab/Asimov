@@ -51,6 +51,8 @@ class Server:
             (("GET",), routes["channels"]): self._channels,
             (("POST",), routes["channels_send"]): self._send_channel,
             (("POST",), routes["channels_inbound"]): self._inbound_channel,
+            (("GET",), routes["mcp"]): self._mcp,
+            (("POST",), routes["mcp_call"]): self._call_mcp,
             (("POST",), routes["memory_remember"]): self._remember,
             (("GET",), routes["memory_recall"]): self._recall,
             (("GET",), routes["skills"]): self._skills,
@@ -148,6 +150,17 @@ class Server:
         return _respond(start_response, "200 OK", self.manager.send_channel(
             request.get("name", ""), request.get("message", {})
         ))
+
+    def _mcp(self, environ: dict, start_response):
+        return _respond(start_response, "200 OK", {"operations": self.manager.mcp_operations()})
+
+    def _call_mcp(self, environ: dict, start_response):
+        request = _read_json(environ)
+        contract = self.cfg["contracts"]["mcp"]
+        result = self.manager.call_mcp(
+            request.get(contract["operation_field"], ""), request.get(contract["params_field"], {})
+        )
+        return _respond(start_response, "200 OK", {contract["response_key"]: result})
 
     def _inbound_channel(self, environ: dict, start_response):
         request = _read_json(environ)
