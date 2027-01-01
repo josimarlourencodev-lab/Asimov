@@ -1,6 +1,7 @@
 import json
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -73,6 +74,68 @@ print(json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}}), flush=True)
                     time.sleep(0.01)
                 self.assertEqual(len(client.stderr_log), 5)
                 self.assertEqual(client.stderr_log[-1], "linha 59")
+            finally:
+                client.close()
+
+
+    def test_answers_sampling_and_keeps_unknown_methods_unsupported(self):
+        source = '''import json
+import sys
+
+for line in sys.stdin:
+    msg = json.loads(line)
+    if "method" not in msg:
+        continue
+    if msg["method"] == "tools/list":
+        print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "method": "sampling/createMessage",
+                          "params": {"maxTokens": 99999, "messages": [{"content": {"type": "text", "text": "oi"}}]}}), flush=True)
+        print(json.dumps({"jsonrpc": "2.0", "id": msg["id"] + 100, "method": "roots/list"}), flush=True)
+    print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {}}), flush=True)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            client = RpcLine(_command(Path(tmp), source), None, self.cfg)
+            try:
+                self.assertEqual(client.call("tools/list", {}), {})
+                self.assertEqual(len(client.server_responses), 2)
+                sampling = next(m for m in client.server_responses if m["id"] == 1)
+                self.assertEqual(sampling["result"]["content"]["text"], "oi")
+                self.assertEqual(sampling["result"]["maxTokens"], 4096)
+                self.assertEqual(sampling["result"]["stopReason"], "stopSequence")
+                roots = next(m for m in client.server_responses if m["id"] == 101)
+                self.assertEqual(roots["error"]["code"], -32601)
+            finally:
+                client.close()
+
+    def test_cancel_sends_notification_and_does_not_timeout(self):
+        source = '''import json
+import sys
+import time
+
+for line in sys.stdin:
+    msg = json.loads(line)
+    if "method" not in msg:
+        continue
+    if msg["method"] == "tools/call":
+        time.sleep(1.5)
+        continue
+    print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": {}}), flush=True)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            client = RpcLine(_command(Path(tmp), source), None, self.cfg)
+            try:
+                def run_call():
+                    self.assertIsNone(client.call("tools/call", {}, timeout=1))
+
+                worker = threading.Thread(target=run_call, daemon=True)
+                worker.start()
+                time.sleep(0.3)
+                sent = client.cancel(1, "interrompido")
+                worker.join(timeout=2)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual(sent["requestId"], 1)
+                registered = [m for m in client.notifications if m["method"] == "notifications/cancelled"]
+                self.assertEqual(len(registered), 1)
+                self.assertEqual(registered[0]["params"]["requestId"], 1)
             finally:
                 client.close()
 

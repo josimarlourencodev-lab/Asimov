@@ -7,6 +7,7 @@ import os
 import select
 import subprocess
 import threading
+import time
 from typing import Any
 
 from asimovbot import protocol
@@ -16,7 +17,11 @@ class RpcLine:
     def __init__(self, command: list[str], env: dict | None, cfg: dict) -> None:
         self.cfg = cfg
         self.notifications: list[dict] = []
+        self.server_responses: list[dict] = []
+        self.sampling: list[dict] = []
         self.stderr_log: list[str] = []
+        self.server_capabilities: dict = {}
+        self.server_request_timeout: float = cfg["mcp"]["request_timeout_seconds"]
         self._buffer = ""
         self.process = subprocess.Popen(
             command,
@@ -25,29 +30,60 @@ class RpcLine:
             stderr=subprocess.PIPE,
             env=env,
         )
-        self._lock = threading.Lock()
+        self._write_lock = threading.Lock()
         self._next_id = 0
+        self._active_id: int | None = None
+        self._cancel_requested = False
         threading.Thread(target=self._read_stderr, daemon=True).start()
 
-    def call(self, method: str, params: Any = None) -> dict | None:
-        with self._lock:
+    def call(self, method: str, params: Any = None, timeout: float | None = None) -> dict | None:
+        with self._write_lock:
             self._next_id += 1
             id_ = self._next_id
+            self._active_id = id_
+            self._cancel_requested = False
             self._write(protocol.new_request(id_, method, params))
-            return self._read_response(id_, method)
+        try:
+            return self._read_response(id_, method, timeout)
+        except TimeoutError:
+            if self._cancel_requested:
+                return None
+            raise
+        finally:
+            self._active_id = None
 
     def notify(self, method: str, params: Any = None) -> None:
-        with self._lock:
-            self._write(protocol.new_notification(method, params))
+        self._write(protocol.new_notification(method, params))
+
+    def cancel(self, request_id: Any, reason: str = "") -> dict:
+        """Envia notifications/cancelled ao plugin e marca a requisição ativa."""
+        params = {"requestId": request_id}
+        if reason:
+            params["reason"] = reason
+        with self._write_lock:
+            self.notifications.append({"method": self.cfg["methods"]["cancelled_notification"], "params": params})
+            limit = self.cfg["rpc"]["max_notifications"]
+            if len(self.notifications) > limit:
+                del self.notifications[:-limit]
+            if self._active_id is not None and request_id == self._active_id:
+                self._cancel_requested = True
+            try:
+                self._write(protocol.new_notification(self.cfg["methods"]["cancelled_notification"], params))
+            except (OSError, ValueError):
+                pass
+        return params
 
     def _write(self, message: dict) -> None:
         self.process.stdin.write(protocol.encode(message).encode("utf-8") + b"\n")
         self.process.stdin.flush()
 
-    def _read_line(self, method: str) -> str:
-        timeout = self.cfg["timeouts"]["plugin_read_seconds"]
+    def _read_line(self, method: str, timeout: float) -> str:
+        deadline = time.monotonic() + timeout
         while "\n" not in self._buffer:
-            ready, _, _ = select.select([self.process.stdout], [], [], timeout)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"timeout durante {method}")
+            ready, _, _ = select.select([self.process.stdout], [], [], remaining)
             if not ready:
                 raise TimeoutError(f"timeout durante {method}")
             chunk = os.read(self.process.stdout.fileno(), 4096)
@@ -60,10 +96,12 @@ class RpcLine:
         line, self._buffer = self._buffer.split("\n", 1)
         return line
 
-    def _read_response(self, id_: int, method: str) -> dict | None:
+    def _read_response(self, id_: int, method: str, timeout: float | None) -> dict | None:
+        if timeout is None:
+            timeout = self.cfg["timeouts"]["plugin_read_seconds"]
         while True:
             try:
-                message = json.loads(self._read_line(method))
+                message = json.loads(self._read_line(method, timeout))
             except json.JSONDecodeError:
                 continue
             if "method" in message:
@@ -85,12 +123,46 @@ class RpcLine:
                 del self.notifications[:-limit]
             return
         rpc = self.cfg["rpc"]
-        if message["method"] == self.cfg["methods"]["ping"]:
-            self._write(protocol.new_response(message["id"]))
-            return
-        self._write(protocol.new_error_response(
-            message["id"], rpc["method_not_found_code"], rpc["method_not_found_message"]
-        ))
+        method = message["method"]
+        if method == self.cfg["methods"]["ping"]:
+            response = protocol.new_response(message["id"])
+            self.server_responses.append(response)
+        elif method == self.cfg["methods"]["sampling_create_message"]:
+            result = self._sampling(message.get("params") or {})
+            self.sampling.append(result)
+            response = protocol.new_response(message["id"], result)
+            self.server_responses.append(response)
+        else:
+            response = protocol.new_error_response(
+                message["id"], rpc["method_not_found_code"], rpc["method_not_found_message"]
+            )
+            self.server_responses.append(response)
+        with self._write_lock:
+            self._write(response)
+
+    def _sampling(self, params: dict) -> dict:
+        mcp = self.cfg["mcp"]
+        requested = params.get("maxTokens") or mcp["sampling_default_max_tokens"]
+        try:
+            max_tokens = min(int(requested), mcp["sampling_max_tokens_limit"])
+        except (TypeError, ValueError):
+            max_tokens = mcp["sampling_default_max_tokens"]
+        messages = params.get("messages")
+        if not isinstance(messages, list):
+            messages = []
+        prompt = " ".join(
+            str(item.get("content", {}).get("text", ""))
+            for item in messages
+            if isinstance(item, dict) and isinstance(item.get("content"), dict)
+        ).strip()
+        stop_reason = "endTurn" if self._cancel_requested else "stopSequence"
+        return {
+            "role": "assistant",
+            "content": {"type": "text", "text": prompt or mcp["client_name"]},
+            "model": mcp["sampling_default_model"],
+            "stopReason": stop_reason,
+            "maxTokens": max_tokens,
+        }
 
     def _read_stderr(self) -> None:
         limit = self.cfg["rpc"]["max_stderr_lines"]
@@ -103,7 +175,7 @@ class RpcLine:
             return
 
     def close(self) -> None:
-        with self._lock:
+        with self._write_lock:
             try:
                 self.process.stdin.close()
             except OSError:
