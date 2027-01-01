@@ -41,7 +41,7 @@ class Provider:
         mcp = cfg["mcp"]
         init_params = {
             "protocolVersion": mcp["protocol_version"],
-            "capabilities": {},
+            "capabilities": {"sampling": {}},
             "clientInfo": {"name": mcp["client_name"], "version": mcp["client_version"]},
         }
         try:
@@ -52,6 +52,8 @@ class Provider:
             capabilities = init_result.get("capabilities") or {}
             if capabilities.get("tools") is False:
                 raise ValueError("servidor MCP não oferece tools")
+            client.server_capabilities = capabilities
+            client.server_request_timeout = mcp["request_timeout_seconds"]
             client.notify(cfg["methods"]["initialized_notification"], {})
             listed = client.call(cfg["methods"]["tools_list"], {}) or {}
         except Exception:
@@ -99,8 +101,45 @@ class Provider:
     def call_contract(self, method: str, params: dict) -> Any:
         return self.client.call(method, params)
 
+    def mcp_operations(self, cfg: dict) -> list[str]:
+        """Operações MCP habilitadas pelas capabilities anunciadas pelo servidor."""
+        supported = cfg["mcp"]["supported_capabilities"]
+        capabilities = self.client.server_capabilities
+        operations = []
+        for name in cfg["contracts"]["mcp"]["operations"]:
+            if name == "cancelled":
+                operations.append(name)
+                continue
+            capability = _mcp_capability(name, supported)
+            if capability is None:
+                continue
+            if capability != "tools" and capability not in capabilities:
+                continue
+            operations.append(name)
+        return sorted(operations)
+
+    def call_mcp(self, operation: str, params: dict, cfg: dict) -> Any:
+        """Executa uma operação MCP opcional ou envia uma notificação de cancelamento."""
+        contract = cfg["contracts"]["mcp"]
+        method = contract["operations"][operation]
+        if operation == "cancelled":
+            request_id = params.get("requestId")
+            if request_id is None:
+                raise ValueError("requestId obrigatório")
+            return self.client.cancel(request_id, params.get("reason", ""))
+        if operation not in self.mcp_operations(cfg):
+            raise KeyError(f"capacidade MCP indisponível: {operation}")
+        return self.client.call(method, params, timeout=cfg["mcp"]["request_timeout_seconds"])
+
     def close(self) -> None:
         self.client.close()
+
+
+def _mcp_capability(operation: str, supported: list[str]) -> str | None:
+    for capability in supported:
+        if operation == capability or operation.startswith(capability + "_"):
+            return capability
+    return None
 
 
 def _build_command(command: str, runtime: dict, directory: Path) -> list[str]:

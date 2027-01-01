@@ -38,7 +38,7 @@ for line in sys.stdin:
     if method == "initialize":
         result = {
             "protocolVersion": "2025-03-26",
-            "capabilities": {"tools": {}},
+            "capabilities": {"tools": {}, "resources": {}, "prompts": {}, "logging": {}, "completion": {}},
             "serverInfo": {"name": "mcp-echo", "version": "0.1.0"},
         }
     elif method == "tools/list":
@@ -55,6 +55,22 @@ for line in sys.stdin:
             result = {"content": [{"type": "text", "text": "ok" if ping_ok else "falta"}], "isError": False}
         else:
             result = {"content": [{"type": "text", "text": prefix + text}], "isError": False}
+    elif method == "resources/list":
+        result = {"resources": [{"uri": "memo://nota", "name": "nota"}]}
+    elif method == "resources/read":
+        result = {"contents": [{"uri": msg["params"]["uri"], "text": "conteudo"}]}
+    elif method == "resources/templates/list":
+        result = {"resourceTemplates": [{"uriTemplate": "memo://{id}", "name": "modelo"}]}
+    elif method == "prompts/list":
+        result = {"prompts": [{"name": "resumo", "arguments": []}]}
+    elif method == "prompts/get":
+        result = {"messages": [{"role": "user", "content": {"type": "text", "text": "resuma"}}]}
+    elif method == "logging/setLevel":
+        result = {}
+    elif method == "completion/complete":
+        result = {"completion": {"values": ["oi"]}}
+    elif method == "notifications/cancelled":
+        continue
     else:
         result = {}
     send({"jsonrpc": "2.0", "id": msg["id"], "result": result})
@@ -124,7 +140,7 @@ class ManagerTests(unittest.TestCase):
                 self.assertEqual(manager.channels(), [])
                 instance = next(iter(manager.instances))
                 self.assertEqual(instance.protocol_version, "2025-03-26")
-                self.assertEqual(instance.capabilities, {"tools": {}})
+                self.assertEqual(instance.capabilities["tools"], {})
 
                 result = manager.call("mcp-echo__echo", {"input": "oi"})
                 self.assertEqual(result["content"][0]["text"], "ok:oi")
@@ -144,6 +160,54 @@ class ManagerTests(unittest.TestCase):
                 )
                 notifications = instance.client.notifications
                 self.assertEqual(notifications[0]["method"], "notifications/message")
+            finally:
+                manager.close()
+
+    def test_supports_mcp_resources_prompts_logging_completion_and_cancel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            _mcp_plugin(directory)
+            cfg = config.load()
+            cfg["plugin_dir"] = str(directory)
+            manager = Manager(cfg)
+            manager.load()
+            try:
+                control = manager.control_plane()[0]
+                self.assertIn("mcp", control["runtime"])
+                operations = [item["operation"] for item in manager.mcp_operations()]
+                for name in (
+                    "resources_read", "resources_templates_list", "prompts_get",
+                    "logging_set_level", "completion_complete", "cancelled",
+                ):
+                    self.assertIn(name, operations)
+
+                self.assertEqual(
+                    manager.call_mcp("resources_list", {})["resources"][0]["uri"], "memo://nota"
+                )
+                self.assertEqual(
+                    manager.call_mcp("resources_read", {"uri": "memo://nota"})["contents"][0]["text"],
+                    "conteudo",
+                )
+                self.assertEqual(
+                    manager.call_mcp("resources_templates_list", {})["resourceTemplates"][0]["name"],
+                    "modelo",
+                )
+                self.assertEqual(
+                    manager.call_mcp("prompts_list", {})["prompts"][0]["name"], "resumo"
+                )
+                self.assertEqual(
+                    manager.call_mcp("prompts_get", {"name": "resumo"})["messages"][0]["content"]["text"],
+                    "resuma",
+                )
+                self.assertEqual(manager.call_mcp("logging_set_level", {"level": "info"}), {})
+                self.assertEqual(
+                    manager.call_mcp("completion_complete", {})["completion"]["values"], ["oi"]
+                )
+                self.assertEqual(
+                    manager.call_mcp("cancelled", {"requestId": 7, "reason": "parar"})["requestId"], 7
+                )
+                with self.assertRaises(KeyError):
+                    manager.call_mcp("desconhecida", {})
             finally:
                 manager.close()
 

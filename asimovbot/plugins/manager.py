@@ -26,6 +26,8 @@ class Manager:
         self.channel_registry: dict[str, provider.Provider] = {}
         self.channel_owners: dict[str, str] = {}
         self.channel_descriptors: list[dict] = []
+        self.mcp_registry: dict[str, provider.Provider] = {}
+        self.mcp_owners: dict[str, str] = {}
 
     def load(self) -> None:
         root = Path(self.cfg["plugin_dir"])
@@ -89,12 +91,14 @@ class Manager:
             self._add_contract_item(self.provider_registry, self.provider_owners, self.provider_descriptors, name, plugin_id, instance)
         for name in channels:
             self._add_contract_item(self.channel_registry, self.channel_owners, self.channel_descriptors, name, plugin_id, instance)
+        mcp_operations = self._register_mcp(instance, openclaw, plugin_id)
         if openclaw and plugin_id in self.control:
             self.control[plugin_id]["runtime"] = {
                 "tools": runtime_names,
                 "hooks": hooks,
                 "providers": providers,
                 "channels": channels,
+                "mcp": mcp_operations,
             }
 
     def tools(self) -> list[dict]:
@@ -179,6 +183,39 @@ class Manager:
         names = instance.list_names(cfg["list_method"], cfg["list_key"])
         manifest_mod.validate_declared(names, openclaw, contract)
         return names
+
+    def _register_mcp(
+        self, instance: provider.Provider, openclaw: dict | None, plugin_id: str,
+    ) -> list[str]:
+        declared = [] if openclaw is None else openclaw.get("contracts", {}).get("mcp", [])
+        contract = self.cfg["contracts"]["mcp"]
+        available = instance.mcp_operations(self.cfg)
+        if declared:
+            unknown = [name for name in declared if name not in contract["operations"]]
+            if unknown:
+                raise ValueError(f"operação MCP desconhecida: {unknown[0]}")
+            unavailable = [name for name in declared if name not in available and name != "cancelled"]
+            if unavailable:
+                raise ValueError(f"capacidade MCP não anunciada: {unavailable[0]}")
+            operations = list(declared)
+        else:
+            operations = available
+        for name in operations:
+            self.mcp_registry.setdefault(name, instance)
+            self.mcp_owners.setdefault(name, plugin_id)
+        return operations
+
+    def mcp_operations(self) -> list[dict]:
+        return [{"operation": name, "owner": self.mcp_owners[name]} for name in sorted(self.mcp_registry)]
+
+    def call_mcp(self, operation: str, params: dict | None = None) -> Any:
+        contract = self.cfg["contracts"]["mcp"]
+        if operation not in contract["operations"]:
+            raise KeyError(f"operação MCP desconhecida: {operation}")
+        instance = self.mcp_registry.get(operation)
+        if instance is None:
+            raise KeyError(f"operação MCP não encontrada: {operation}")
+        return instance.call_mcp(operation, params or {}, self.cfg)
 
     def _add_contract_item(self, registry: dict, owners: dict, descriptors: list[dict], name: str, plugin_id: str, instance: provider.Provider) -> None:
         if name in registry:
