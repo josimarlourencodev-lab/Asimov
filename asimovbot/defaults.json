@@ -31,6 +31,8 @@
     "channels": "/api/v1/channels",
     "channels_send": "/api/v1/channels/send",
     "channels_inbound": "/api/v1/channels/inbound",
+    "mcp": "/api/v1/mcp",
+    "mcp_call": "/api/v1/mcp/call",
     "memory_remember": "/api/v1/memory/remember",
     "memory_recall": "/api/v1/memory/recall",
     "skills": "/api/v1/skills",
@@ -47,7 +49,18 @@
     "tools_call": "tools/call",
     "initialize": "initialize",
     "initialized_notification": "notifications/initialized",
-    "ping": "ping"
+    "ping": "ping",
+    "resources_list": "resources/list",
+    "resources_read": "resources/read",
+    "resources_templates_list": "resources/templates/list",
+    "resources_subscribe": "resources/subscribe",
+    "resources_unsubscribe": "resources/unsubscribe",
+    "prompts_list": "prompts/list",
+    "prompts_get": "prompts/get",
+    "logging_set_level": "logging/setLevel",
+    "completion_complete": "completion/complete",
+    "sampling_create_message": "sampling/createMessage",
+    "cancelled_notification": "notifications/cancelled"
   },
   "rpc": {
     "method_not_found_code": -32601,
@@ -64,7 +77,13 @@
     "supported_protocol_versions": ["2025-06-18", "2025-03-26"],
     "tool_error_message": "erro na ferramenta MCP",
     "client_name": "asimovbot",
-    "client_version": "0.1.0"
+    "client_version": "0.1.0",
+    "supported_capabilities": ["tools", "resources", "prompts", "logging", "completion"],
+    "sampling_default_max_tokens": 256,
+    "sampling_default_model": "gpt-4o-mini",
+    "sampling_max_tokens_limit": 4096,
+    "request_timeout_seconds": 5,
+    "cancelled_timeout_seconds": 1
   },
   "plugin": {
     "manifest_file": "hybrid.plugin.json",
@@ -75,7 +94,7 @@
     "default_id": "plugin",
     "config_env_var": "ASIMOV_PLUGIN_CONFIG",
     "reserved_ids": ["core", "gateway", "edge", "system"],
-    "supported_contracts": ["tools", "hooks", "providers", "channels"]
+    "supported_contracts": ["tools", "hooks", "providers", "channels", "mcp"]
   },
   "contracts": {
     "hooks": {
@@ -97,6 +116,37 @@
       "send_method": "channels/send",
       "list_key": "channels",
       "inbound_reply_default": true
+    },
+    "mcp": {
+      "call_key": "call",
+      "response_key": "response",
+      "notifications_key": "notifications",
+      "operation_field": "operation",
+      "params_field": "params",
+      "operations": {
+        "resources_list": "resources/list",
+        "resources_read": "resources/read",
+        "resources_templates_list": "resources/templates/list",
+        "resources_subscribe": "resources/subscribe",
+        "resources_unsubscribe": "resources/unsubscribe",
+        "prompts_list": "prompts/list",
+        "prompts_get": "prompts/get",
+        "logging_set_level": "logging/setLevel",
+        "completion_complete": "completion/complete",
+        "sampling_create_message": "sampling/createMessage",
+        "cancelled": "notifications/cancelled"
+      },
+      "list_operations": ["resources_list", "resources_templates_list", "prompts_list"],
+      "call_operations": [
+        "resources_read",
+        "resources_subscribe",
+        "resources_unsubscribe",
+        "prompts_get",
+        "logging_set_level",
+        "completion_complete",
+        "sampling_create_message",
+        "cancelled"
+      ]
     }
   },
   "tool_policy": {
