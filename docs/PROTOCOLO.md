@@ -18,6 +18,8 @@ As rotas abaixo vêm de `routes` em `asimovbot/defaults.json`.
 | GET | `/api/v1/channels` | Lista canais carregados |
 | POST | `/api/v1/channels/send` | Envia mensagem por canal (`name`, `message`) |
 | POST | `/api/v1/channels/inbound` | Recebe mensagem de canal, roda o agente e opcionalmente responde |
+| GET | `/api/v1/mcp` | Lista operações MCP disponíveis (`operation`, `owner`) |
+| POST | `/api/v1/mcp/call` | Executa uma operação MCP (`operation`, `params`) |
 | POST | `/api/v1/memory/remember` | Salva lembrança |
 | GET | `/api/v1/memory/recall?q=...&limit=5` | Busca lembranças |
 | GET | `/api/v1/skills` | Lista skills |
@@ -76,7 +78,9 @@ Resposta de `tools/call`:
 
 Para MCP, o supervisor envia `initialize`, valida `protocolVersion` contra `mcp.supported_protocol_versions` e `capabilities`, envia a notificação `notifications/initialized`, e então usa `tools/list` e `tools/call`. Tools MCP são expostas como `<servidor>__<tool>`.
 
-Durante a conversa, notificações do servidor são registradas em `RpcLine.notifications` (limite `rpc.max_notifications`) e requisições `ping` recebem `{}`; outros métodos iniciados pelo servidor recebem erro `-32601` (`rpc.method_not_found_code`). Se `tools/call` devolver `isError: true`, o texto de `content` é normalizado com `protocol.error_result()`; sem texto, usa `mcp.tool_error_message`.
+No `initialize`, o cliente anuncia `capabilities.sampling` e registra as `capabilities` devolvidas pelo servidor. Além de `tools`, o supervisor suporta as capacidades listadas em `mcp.supported_capabilities` (`resources`, `prompts`, `logging`, `completion`) e os métodos em `contracts.mcp.operations`: `resources/list`, `resources/read`, `resources/templates/list`, `resources/subscribe`, `resources/unsubscribe`, `prompts/list`, `prompts/get`, `logging/setLevel` e `completion/complete`. Cada operação é executada por `/api/v1/mcp/call` com timeout `mcp.request_timeout_seconds`, apenas se o servidor anunciou a capacidade correspondente.
+
+Durante a conversa, notificações do servidor são registradas em `RpcLine.notifications` (limite `rpc.max_notifications`); requisições `ping` recebem `{}` e `sampling/createMessage` devolve uma resposta com `role`, `content`, `model`, `stopReason` e `maxTokens` (limitado por `mcp.sampling_max_tokens_limit`). Outros métodos iniciados pelo servidor recebem erro `-32601` (`rpc.method_not_found_code`). `notifications/cancelled` é enviada ao plugin por `/api/v1/mcp/call` com `{"operation":"cancelled","params":{"requestId":...,"reason":...}}`, marca a requisição ativa como cancelada e faz uma espera expirada devolver `null` em vez de `TimeoutError`. Se `tools/call` devolver `isError: true`, o texto de `content` é normalizado com `protocol.error_result()`; sem texto, usa `mcp.tool_error_message`.
 
 ### Formato do descritor de tool
 
@@ -105,6 +109,7 @@ Campos adicionais preservados de `toolMetadata`: `optional`, `sideEffecting`, `w
 - `configSchema` valida `config` do `hybrid.plugin.json` (defaults, `required`, tipos, `enum`, `additionalProperties`) e o JSON validado é enviado ao adaptador em `ASIMOV_PLUGIN_CONFIG` (`plugin.config_env_var`);
 - tools declaradas em `contracts.tools` precisam existir no runtime, e o runtime não pode inventar tools não declaradas (comparação feita pelos nomes originais, antes do namespace MCP; `deny`/`allow` usam os nomes expostos).
 - `contracts.hooks`, `contracts.providers` e `contracts.channels` seguem a mesma validação: se declarados, o runtime precisa listar os mesmos nomes (`hooks/list`, `providers/list`, `channels/list`).
+- `contracts.mcp` pode declarar operações MCP (por exemplo `["resources_list", "prompts_get"]`); nomes desconhecidos ou capacidades não anunciadas pelo servidor abortam a carga. Sem declaração, todas as operações habilitadas pelas `capabilities` são registradas.
 - `hybrid.plugin.json` aceita `kind`: `python`, `mcp` ou `esm` (ponte externa para `register(api)`); `args` relativos são resolvidos na pasta do plugin.
 - `RpcLine` aplica timeout de leitura em `timeouts.plugin_read_seconds` e registra até `rpc.max_stderr_lines` linhas de `stderr` do adaptador.
 
