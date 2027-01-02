@@ -320,7 +320,7 @@ curl -X POST http://localhost:8080/api/v1/tools/call \
 
 | Sintoma | Causa provável | Ação |
 |---|---|---|
-| `plugin encerrou durante tools/list` | `command` ou `args` incorretos no `hybrid.plugin.json` (ou entrada inferida incompatível) | Confira se o comando funciona no mesmo ambiente; veja `RpcLine.stderr_log`; declare `hybrid.plugin.json` para sobrescrever a inferência |
+| `plugin encerrou durante tools/list` | `command` ou `args` incorretos no `hybrid.plugin.json` (ou entrada inferida incompatível) | Confira se o comando funciona no mesmo ambiente; o `stderr` capturado aparece na mensagem de erro, no log do gateway e em `startup_errors` em `GET /api/v1/plugins`; declare `hybrid.plugin.json` para sobrescrever a inferência |
 | `sem arquivo de entrada para inferir execução` | Diretório só com `openclaw.plugin.json`, sem `adapter.py`/`plugin.py`/`bridge.mjs` | Adicione o arquivo de entrada ou crie `hybrid.plugin.json` com `command` e `args` |
 | `timeout durante tools/list` / `timeout durante tools/call` | Adaptador não respondeu dentro do prazo (`timeouts.plugin_read_seconds`), mesmo enviando notificações | Ajuste o timeout em `defaults.json` ou corrija o adaptador |
 | `linha JSON-RPC longa demais` / `mensagem JSON-RPC longa demais` | Linha acima de `rpc.max_line_bytes` | Aumente o limite em `defaults.json` ou reduza o payload do adaptador |
