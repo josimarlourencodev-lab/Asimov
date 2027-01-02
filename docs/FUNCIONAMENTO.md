@@ -172,8 +172,8 @@ Também é possível criar uma skill na mão com `POST /api/v1/skills/create` e 
 
 ### Como um plugin é descoberto
 
-1. O gateway percorre `plugin_dir` com `Path.rglob()` procurando `hybrid.plugin.json`.
-2. `manifest.apply_defaults()` preenche `id`, `kind` e o nome do manifesto OpenClaw quando faltam.
+1. O gateway percorre `plugin_dir` procurando `hybrid.plugin.json` e `openclaw.plugin.json`, deduplicando diretórios.
+2. Se `hybrid.plugin.json` existir, ele é o descritor de execução e `manifest.apply_defaults()` preenche `id`, `kind` e o nome do manifesto OpenClaw quando faltam. Sem ele, `plugins/discovery.py` infere o descritor a partir do `openclaw.plugin.json` e dos arquivos do diretório: com `bridge.mjs` + arquivo ESM (`plugin.mjs`, `index.mjs`, `index.js`) usa `kind: "esm"` e `plugin.infer.esm_command`; com entrada Python (`adapter.py`, `plugin.py`, `main.py`, `server.py`) usa `kind: "mcp"` e o interpretador atual; sem arquivo de entrada, a carga falha com erro explícito. As listas e o comando ficam em `plugin.infer` em `defaults.json`.
 3. Se `openclaw.plugin.json` existir, ele é lido como **control plane**: `id` e `configSchema` obrigatórios, ids em `plugin.reserved_ids` rejeitados. `plugins/json5.py` converte JSON5 completo (comentários, vírgula trailing, chaves sem aspas e Unicode, hexadecimais, `NaN`/`Infinity`, strings multilinha e escapes) antes da validação JSON; `plugins/configschema.py` valida o formato do schema e `plugins/controlplane.py` valida identidade, `contracts` (`tools`, `hooks`, `providers`, `channels`, `mcp` e outros) e `activation`. O resumo fica disponível em `GET /api/v1/plugins`, com `unsupported` listando capacidades declaradas que não são executadas.
 4. `activation.onStartup` decide se o plugin sobe agora. Se o manifesto não tiver `activation`, o `hybrid.plugin.json` pode liberar com `"activation":{"onStartup":true}`.
 5. `plugins/path.resolve_command()` resolve o comando: com `command` vazio usa `sys.executable` (o interpretador atual); caminhos relativos são procurados na pasta do plugin e no `PATH`. `plugins/path.resolve_args()` resolve arquivos relativos em `args` na pasta do plugin, preservando flags como `-m`.
@@ -320,7 +320,8 @@ curl -X POST http://localhost:8080/api/v1/tools/call \
 
 | Sintoma | Causa provável | Ação |
 |---|---|---|
-| `plugin encerrou durante tools/list` | `command` ou `args` incorretos no `hybrid.plugin.json` | Confira se o comando funciona no mesmo ambiente; veja `RpcLine.stderr_log` |
+| `plugin encerrou durante tools/list` | `command` ou `args` incorretos no `hybrid.plugin.json` (ou entrada inferida incompatível) | Confira se o comando funciona no mesmo ambiente; veja `RpcLine.stderr_log`; declare `hybrid.plugin.json` para sobrescrever a inferência |
+| `sem arquivo de entrada para inferir execução` | Diretório só com `openclaw.plugin.json`, sem `adapter.py`/`plugin.py`/`bridge.mjs` | Adicione o arquivo de entrada ou crie `hybrid.plugin.json` com `command` e `args` |
 | `timeout durante tools/list` / `timeout durante tools/call` | Adaptador não respondeu em `timeouts.plugin_read_seconds` | Ajuste o timeout em `defaults.json` ou corrija o adaptador |
 | `arquivo não encontrado` ao iniciar o plugin | Caminho relativo fora da pasta do plugin | Use `command: ""` com `args: ["-m", "asimovbot.plugin_echo"]` ou informe o caminho completo |
 | Plugin não sobe | `activation.onStartup` ausente/falso | Adicione `"activation":{"onStartup":true}` no manifesto |
