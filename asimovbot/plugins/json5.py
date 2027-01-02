@@ -1,22 +1,25 @@
-"""Leitura de um subconjunto de JSON5 para manifestos de plugins."""
+"""Leitura de JSON5 (RFC) para manifestos de plugins."""
 
 from __future__ import annotations
 
 import json
+import unicodedata
 
-LITERALS = {"true", "false", "null"}
-IDENT_START = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$")
-IDENT_PART = IDENT_START | set("0123456789")
-NUMBER_PART = set("0123456789+-.eExX")
+LITERALS = {"true", "false", "null", "NaN", "Infinity"}
+LINE_TERMINATORS = ("\r\n", "\n", "\r", "\u2028", "\u2029")
+HEX_DIGITS = set("0123456789abcdefABCDEF")
+DEC_DIGITS = set("0123456789")
+ESCAPES = set("'\"\\bfnrtv0")
+LINE_CONTINUATIONS = ("\r\n", "\n", "\r", "\u2028", "\u2029")
 
 
 def loads(text: str) -> dict:
-    """Aceita comentários, vírgula trailing, chaves sem aspas e aspas simples."""
+    """Aceita JSON5 completo (inclui NaN/Infinity, hex, Unicode e strings multilinha)."""
     return json.loads(to_json(text))
 
 
 def to_json(text: str) -> str:
-    """Converte JSON5 para JSON válido sem tocar no conteúdo das strings."""
+    """Converte JSON5 para texto aceito por json.loads sem tocar no conteúdo das strings."""
     out: list[str] = []
     i = 0
     size = len(text)
@@ -38,24 +41,94 @@ def to_json(text: str) -> str:
             i += 1
             out.append(" ")
             continue
-        if char in IDENT_START:
+        if _ident_start(char):
             j = i + 1
-            while j < size and text[j] in IDENT_PART:
+            while j < size and _ident_part(text[j]):
                 j += 1
             word = text[i:j]
-            out.append(word if word in LITERALS else json.dumps(word))
+            out.append(word if word in LITERALS else json.dumps(word, ensure_ascii=False))
             i = j
             continue
-        if char in NUMBER_PART:
-            j = i + 1
-            while j < size and text[j] in NUMBER_PART:
-                j += 1
-            out.append(text[i:j])
-            i = j
+        if char in "+-.0123456789":
+            token, i = _number(text, i)
+            out.append(token)
             continue
         out.append(char)
         i += 1
     return "".join(out)
+
+
+def _ident_start(char: str) -> bool:
+    return char in "_$" or unicodedata.category(char) in ("Lu", "Ll", "Lt", "Lm", "Lo", "Nl")
+
+
+def _ident_part(char: str) -> bool:
+    return _ident_start(char) or unicodedata.category(char) in ("Mn", "Mc", "Nd", "Pc") or char in "\u200c\u200d"
+
+
+def _number(text: str, start: int) -> tuple[str, int]:
+    i = start
+    size = len(text)
+    sign = ""
+    if text[i] in "+-":
+        sign = text[i]
+        i += 1
+    if text.startswith("Infinity", i):
+        return ("-" if sign == "-" else "") + "Infinity", i + len("Infinity")
+    if text.startswith("NaN", i):
+        if sign:
+            raise ValueError("NaN não aceita sinal no manifesto")
+        return "NaN", i + 3
+    if text.startswith(("0x", "0X"), i):
+        j = i + 2
+        digits_start = j
+        while j < size and text[j] in HEX_DIGITS:
+            j += 1
+        if j == digits_start:
+            raise ValueError("número hexadecimal inválido no manifesto")
+        value = int(text[digits_start:j], 16)
+        token = str(value if sign != "-" else -value)
+        return token, _number_end(text, j, token)
+
+    int_start = i
+    while i < size and text[i] in DEC_DIGITS:
+        i += 1
+    int_part = text[int_start:i]
+    frac_part = ""
+    if i < size and text[i] == ".":
+        i += 1
+        frac_start = i
+        while i < size and text[i] in DEC_DIGITS:
+            i += 1
+        frac_part = text[frac_start:i]
+    if not int_part and not frac_part:
+        raise ValueError("número inválido no manifesto")
+    exp_part = ""
+    if i < size and text[i] in "eE":
+        exp_start = i
+        i += 1
+        if i < size and text[i] in "+-":
+            i += 1
+        exp_digits_start = i
+        while i < size and text[i] in DEC_DIGITS:
+            i += 1
+        if i == exp_digits_start:
+            raise ValueError("expoente inválido no manifesto")
+        exp_part = text[exp_start:i]
+    if int_part:
+        body = int_part + ("." + frac_part if frac_part else "")
+    else:
+        body = "0." + frac_part
+    token = sign + body + exp_part
+    if token.startswith("+"):
+        token = token[1:]
+    return token, _number_end(text, i, token)
+
+
+def _number_end(text: str, i: int, token: str) -> int:
+    if i < len(text) and _ident_start(text[i]):
+        raise ValueError(f"número inválido no manifesto: {token}")
+    return i
 
 
 def _string(text: str, start: int) -> tuple[str, int]:
@@ -67,12 +140,34 @@ def _string(text: str, start: int) -> tuple[str, int]:
         char = text[i]
         if char == "\\" and i + 1 < size:
             escaped = text[i + 1]
+            if any(text.startswith(term, i + 1) for term in LINE_CONTINUATIONS):
+                for term in LINE_CONTINUATIONS:
+                    if text.startswith(term, i + 1):
+                        i += 1 + len(term)
+                        break
+                continue
             if escaped == "'":
                 out.append("'")
+            elif escaped == "/":
+                out.append("/")
             elif escaped == '"':
                 out.append('\\"')
-            else:
+            elif escaped == "v":
+                out.append("\\u000b")
+            elif escaped == "0":
+                if i + 2 < size and text[i + 2] in DEC_DIGITS:
+                    raise ValueError("escape octal inválido no manifesto")
+                out.append("\\u0000")
+            elif escaped == "x":
+                digits = text[i + 2 : i + 4]
+                if len(digits) != 2 or any(digit not in HEX_DIGITS for digit in digits):
+                    raise ValueError("escape hexadecimal inválido no manifesto")
+                out.append("\\u00" + digits.lower())
+                i += 2
+            elif escaped in ESCAPES:
                 out.append("\\" + escaped)
+            else:
+                raise ValueError(f"escape inválido no manifesto: \\{escaped}")
             i += 2
             continue
         if char == quote:
@@ -80,10 +175,11 @@ def _string(text: str, start: int) -> tuple[str, int]:
             return "".join(out), i + 1
         if char == '"':
             out.append('\\"')
-        elif char == "\n":
+        elif text.startswith("\r\n", i):
             out.append("\\n")
-        elif char == "\r":
-            out.append("\\r")
+            i += 1
+        elif char in ("\n", "\r", "\u2028", "\u2029"):
+            out.append("\\n")
         else:
             out.append(char)
         i += 1
@@ -91,8 +187,11 @@ def _string(text: str, start: int) -> tuple[str, int]:
 
 
 def _line_comment(text: str, start: int) -> int:
-    end = text.find("\n", start + 2)
-    return len(text) if end < 0 else end
+    for term in LINE_TERMINATORS:
+        pos = text.find(term, start + 2)
+        if pos >= 0:
+            return pos
+    return len(text)
 
 
 def _block_comment(text: str, start: int) -> int:

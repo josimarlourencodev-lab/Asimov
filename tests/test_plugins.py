@@ -1,4 +1,5 @@
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -206,7 +207,6 @@ class ConfigSchemaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "campo obrigatório sem definição"):
             configschema.validate_schema({"required": ["x"], "additionalProperties": False})
 
-
 class Json5Tests(unittest.TestCase):
     def setUp(self):
         self.cfg = config.load()
@@ -231,6 +231,67 @@ class Json5Tests(unittest.TestCase):
         self.assertEqual(result["quantidade"], 3)
         self.assertEqual(result["url"], "https://exemplo.com/a,b")
 
+    def test_loads_hex_nan_infinity_unicode_and_multiline_strings(self):
+        text = r"""{
+          // números
+          hex: 0xFF,
+          neg: -0x1a,
+          sinal: +42,
+          ponto: .5,
+          fim: 5.,
+          exp: 1e+3,
+          nan: NaN,
+          inf: Infinity,
+          ninf: -Infinity,
+          pinf: +Infinity,
+          // identificadores Unicode
+          café: "sim",
+          Δ: 1,
+          nome_ç: 2,
+          // strings multilinha e escapes
+          continuacao: "linha1\
+             linha2",
+          quebra: "linha1
+linha2",
+          escape: "\x41\v\0\'\/",
+          aspas: "diz \"oi\"",
+          crlf: "a
+b",
+        }
+        """
+        result = json5.loads(text)
+        self.assertEqual(result["hex"], 255)
+        self.assertEqual(result["neg"], -26)
+        self.assertEqual(result["sinal"], 42)
+        self.assertEqual(result["ponto"], 0.5)
+        self.assertEqual(result["fim"], 5)
+        self.assertEqual(result["exp"], 1000.0)
+        self.assertTrue(math.isnan(result["nan"]))
+        self.assertTrue(math.isinf(result["inf"]) and result["inf"] > 0)
+        self.assertTrue(math.isinf(result["ninf"]) and result["ninf"] < 0)
+        self.assertTrue(math.isinf(result["pinf"]) and result["pinf"] > 0)
+        self.assertEqual(result["café"], "sim")
+        self.assertEqual(result["Δ"], 1)
+        self.assertEqual(result["nome_ç"], 2)
+        self.assertEqual(result["continuacao"], "linha1             linha2")
+        self.assertEqual(result["quebra"], "linha1\nlinha2")
+        self.assertEqual(result["escape"], "A\x0b\x00'/")
+        self.assertEqual(result["aspas"], 'diz "oi"')
+        self.assertEqual(result["crlf"], "a\nb")
+
+    def test_rejects_invalid_json5_numbers_and_escapes(self):
+        for text in (
+            "{ x: 0x }",
+            "{ x: 1e }",
+            "{ x: +NaN }",
+            "{ x: 12abc }",
+            r"{ x: '\q' }",
+            r"{ x: '\08' }",
+            r"{ x: '\xZZ' }",
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                json5.loads(text)
+
     def test_load_openclaw_accepts_json5(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -241,6 +302,41 @@ class Json5Tests(unittest.TestCase):
             result = manifest_mod.load_openclaw(directory, "openclaw.plugin.json", self.cfg)
             self.assertEqual(result["id"], "echo")
             self.assertEqual(result["contracts"]["tools"], ["echo"])
+
+    def test_manifest_with_full_json5_and_composed_schema(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "openclaw.plugin.json").write_text(
+                """{
+                  // manifesto com JSON5 completo
+                  id: 'echo-json5',
+                  configSchema: {
+                    type: 'object',
+                    $defs: {
+                      porta: { type: 'integer', minimum: 1, maximum: 65535 },
+                    },
+                    properties: {
+                      café: { type: 'string', pattern: '^[a-z]+$', default: 'ok' },
+                      alvo: { oneOf: [{ $ref: '#/$defs/porta' }, { type: 'string', pattern: '^https?://' }] },
+                      tentativas: { type: 'integer', default: 0x3 },
+                    },
+                    required: ['alvo'],
+                    additionalProperties: false,
+                  },
+                  contracts: { tools: ['echo',], },
+                }
+                """,
+                encoding="utf-8",
+            )
+            manifest = manifest_mod.load_openclaw(directory, "openclaw.plugin.json", self.cfg)
+            self.assertEqual(manifest["id"], "echo-json5")
+            self.assertEqual(manifest["configSchema"]["properties"]["tentativas"]["default"], 3)
+            result = configschema.validate_config(
+                {"alvo": "http://local"}, manifest["configSchema"], self.cfg
+            )
+            self.assertEqual(result, {"café": "ok", "alvo": "http://local", "tentativas": 3})
+            with self.assertRaisesRegex(ValueError, "oneOf"):
+                configschema.validate_config({"alvo": 70000}, manifest["configSchema"], self.cfg)
 
     def test_rejects_malformed_json5(self):
         with self.assertRaises(ValueError):
