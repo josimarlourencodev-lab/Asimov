@@ -121,7 +121,11 @@ class Server:
         return _respond(start_response, "200 OK", {"tools": self.manager.tools()})
 
     def _plugins(self, environ: dict, start_response):
-        return _respond(start_response, "200 OK", {"plugins": self.manager.control_plane()})
+        return _respond(
+            start_response,
+            "200 OK",
+            {"plugins": self.manager.control_plane(), "startup_errors": self.manager.startup_errors},
+        )
 
     def _call_tool(self, environ: dict, start_response):
         request = _read_json(environ)

@@ -242,6 +242,31 @@ class ManagerTests(unittest.TestCase):
             finally:
                 manager.close()
 
+    def test_reports_plugin_stderr_on_startup_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "adapter.py").write_text(
+                'import sys\nprint("falha na inicializacao", file=sys.stderr, flush=True)\nsys.exit(2)\n',
+                encoding="utf-8",
+            )
+            (directory / "openclaw.plugin.json").write_text(json.dumps({
+                "id": "quebrado",
+                "configSchema": {"type": "object"},
+                "activation": {"onStartup": True},
+            }), encoding="utf-8")
+
+            cfg = config.load()
+            cfg["plugin_dir"] = str(directory)
+            manager = Manager(cfg)
+            with self.assertRaisesRegex(RuntimeError, "falha na inicializacao"):
+                manager.load()
+            self.assertEqual(len(manager.startup_errors), 1)
+            failure = manager.startup_errors[0]
+            self.assertEqual(failure["id"], "quebrado")
+            self.assertEqual(failure["directory"], str(directory))
+            self.assertIn("falha na inicializacao", failure["stderr"])
+            self.assertIn("falha na inicializacao", failure["error"])
+
     def test_rejects_unsupported_mcp_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

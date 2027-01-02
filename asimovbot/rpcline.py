@@ -34,7 +34,8 @@ class RpcLine:
         self._next_id = 0
         self._active_id: int | None = None
         self._cancel_requested = False
-        threading.Thread(target=self._read_stderr, daemon=True).start()
+        self._stderr_thread = threading.Thread(target=self._read_stderr, daemon=True)
+        self._stderr_thread.start()
 
     def call(self, method: str, params: Any = None, timeout: float | None = None) -> dict | None:
         with self._write_lock:
@@ -212,6 +213,10 @@ class RpcLine:
                 self._record_stderr(buffer[:limit])
         except (OSError, ValueError):
             return
+
+    def drain_stderr(self) -> None:
+        """Aguarda brevemente a drenagem de stderr antes de ler o diagnóstico."""
+        self._stderr_thread.join(timeout=self.cfg["rpc"]["stderr_drain_seconds"])
 
     def close(self) -> None:
         with self._write_lock:

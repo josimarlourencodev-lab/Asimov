@@ -55,6 +55,7 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(plugins[0]["id"], "echo-tool")
         self.assertEqual(plugins[0]["contracts"]["tools"], ["echo"])
         self.assertEqual(plugins[0]["unsupported"], [])
+        self.assertEqual(json.loads(body)["startup_errors"], [])
 
     def test_hooks_providers_and_channels_routes(self):
         self.manager.run_hook = mock.Mock(return_value=({"x": 1}, {"ok": True}))

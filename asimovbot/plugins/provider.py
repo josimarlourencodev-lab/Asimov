@@ -28,7 +28,8 @@ class Provider:
         client = RpcLine(_build_command(command, runtime, directory), _child_env(cfg, plugin_config), cfg)
         try:
             listed = client.call(cfg["methods"]["tools_list"], {}) or {}
-        except Exception:
+        except Exception as error:
+            _attach_stderr(error, client, cfg)
             client.close()
             raise
         return cls(client, runtime, listed.get("tools", []))
@@ -56,7 +57,8 @@ class Provider:
             client.server_request_timeout = mcp["request_timeout_seconds"]
             client.notify(cfg["methods"]["initialized_notification"], {})
             listed = client.call(cfg["methods"]["tools_list"], {}) or {}
-        except Exception:
+        except Exception as error:
+            _attach_stderr(error, client, cfg)
             client.close()
             raise
 
@@ -140,6 +142,18 @@ def _mcp_capability(operation: str, supported: list[str]) -> str | None:
         if operation == capability or operation.startswith(capability + "_"):
             return capability
     return None
+
+
+def _attach_stderr(error: Exception, client: RpcLine, cfg: dict) -> None:
+    """Anexa as linhas capturadas de stderr à exceção de inicialização."""
+    client.drain_stderr()
+    stderr = [line for line in client.stderr_log if line]
+    if not stderr:
+        return
+    tail = stderr[-cfg["rpc"]["max_stderr_lines"] :]
+    error.stderr = list(tail)  # type: ignore[attr-defined]
+    if error.args and isinstance(error.args[0], str):
+        error.args = (f"{error.args[0]} | stderr: {' | '.join(tail)}", *error.args[1:])
 
 
 def _build_command(command: str, runtime: dict, directory: Path) -> list[str]:

@@ -69,7 +69,8 @@
     "max_stderr_lines": 50,
     "max_line_bytes": 1048576,
     "max_stderr_line_bytes": 8192,
-    "read_chunk_bytes": 4096
+    "read_chunk_bytes": 4096,
+    "stderr_drain_seconds": 0.5
   },
   "mcp": {
     "namespace_separator": "__",
