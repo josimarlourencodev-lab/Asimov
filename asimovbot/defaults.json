@@ -94,7 +94,13 @@
     "default_id": "plugin",
     "config_env_var": "ASIMOV_PLUGIN_CONFIG",
     "reserved_ids": ["core", "gateway", "edge", "system"],
-    "supported_contracts": ["tools", "hooks", "providers", "channels", "mcp"]
+    "supported_contracts": ["tools", "hooks", "providers", "channels", "mcp"],
+    "infer": {
+      "python_entries": ["adapter.py", "plugin.py", "main.py", "server.py"],
+      "esm_bridge": "bridge.mjs",
+      "esm_entries": ["plugin.mjs", "index.mjs", "index.js"],
+      "esm_command": "node"
+    }
   },
   "contracts": {
     "hooks": {

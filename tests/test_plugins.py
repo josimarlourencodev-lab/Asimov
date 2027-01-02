@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from asimovbot import config, protocol
-from asimovbot.plugins import configschema, controlplane, json5, manifest as manifest_mod
+from asimovbot.plugins import configschema, controlplane, discovery, json5, manifest as manifest_mod
 from asimovbot.plugins import path as path_mod
 from asimovbot.plugins import namespace, policy, provider
 
@@ -123,6 +123,83 @@ class PathTests(unittest.TestCase):
                 path_mod.resolve_args(directory, ["-m", "asimovbot.plugin_echo", "bridge.mjs"]),
                 ["-m", "asimovbot.plugin_echo", str(directory / "bridge.mjs")],
             )
+
+
+class DiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.cfg = config.load()
+
+    def test_directories_deduplicate_manifests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a").mkdir()
+            (root / "a" / "hybrid.plugin.json").write_text("{}", encoding="utf-8")
+            (root / "a" / "openclaw.plugin.json").write_text(
+                json.dumps({"id": "a", "configSchema": {}}), encoding="utf-8"
+            )
+            (root / "b").mkdir()
+            (root / "b" / "openclaw.plugin.json").write_text(
+                json.dumps({"id": "b", "configSchema": {}}), encoding="utf-8"
+            )
+            (root / "c").mkdir()
+            self.assertEqual(
+                discovery.directories(root, self.cfg), [root / "a", root / "b"]
+            )
+
+    def test_infers_python_mcp_runtime(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "adapter.py").write_text("# adaptador", encoding="utf-8")
+            (directory / "openclaw.plugin.json").write_text(
+                json.dumps({"id": "meu-plugin", "configSchema": {}, "activation": {"onStartup": True}}),
+                encoding="utf-8",
+            )
+            runtime = discovery.runtime_for(directory, self.cfg)
+            self.assertEqual(runtime["id"], "meu-plugin")
+            self.assertEqual(runtime["kind"], "mcp")
+            self.assertEqual(runtime["args"], ["adapter.py"])
+            self.assertEqual(runtime["command"], "")
+            self.assertEqual(runtime["activation"], {"onStartup": True})
+
+    def test_infers_esm_bridge_runtime(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "bridge.mjs").write_text("// ponte", encoding="utf-8")
+            (directory / "plugin.mjs").write_text("// plugin", encoding="utf-8")
+            (directory / "openclaw.plugin.json").write_text(
+                json.dumps({"id": "esm-plugin", "configSchema": {}}), encoding="utf-8"
+            )
+            runtime = discovery.runtime_for(directory, self.cfg)
+            self.assertEqual(runtime["kind"], "esm")
+            self.assertEqual(runtime["command"], self.cfg["plugin"]["infer"]["esm_command"])
+            self.assertEqual(runtime["args"], ["bridge.mjs", "plugin.mjs"])
+
+    def test_prefers_explicit_hybrid_descriptor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "adapter.py").write_text("# adaptador", encoding="utf-8")
+            (directory / "hybrid.plugin.json").write_text(
+                json.dumps({"id": "explicito", "kind": "python", "args": ["adapter.py"]}),
+                encoding="utf-8",
+            )
+            (directory / "openclaw.plugin.json").write_text(
+                json.dumps({"id": "explicito", "configSchema": {}}), encoding="utf-8"
+            )
+            runtime = discovery.runtime_for(directory, self.cfg)
+            self.assertEqual(runtime["kind"], "python")
+            self.assertEqual(runtime["id"], "explicito")
+
+    def test_rejects_directory_without_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "openclaw.plugin.json").write_text(
+                json.dumps({"id": "sem-entry", "configSchema": {}}), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "sem arquivo de entrada"):
+                discovery.runtime_for(directory, self.cfg)
+            (directory / "bridge.mjs").write_text("// ponte", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "ponte ESM sem arquivo"):
+                discovery.runtime_for(directory, self.cfg)
 
 
 class ControlPlaneTests(unittest.TestCase):

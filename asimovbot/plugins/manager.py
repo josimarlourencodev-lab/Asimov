@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from asimovbot import protocol
-from asimovbot.plugins import configschema, controlplane, manifest as manifest_mod
+from asimovbot.plugins import configschema, controlplane, discovery, manifest as manifest_mod
 from asimovbot.plugins import path as path_mod
 from asimovbot.plugins import policy, provider
 
@@ -33,14 +33,13 @@ class Manager:
         root = Path(self.cfg["plugin_dir"])
         if not root.exists():
             return
-        pattern = self.cfg["plugin"]["manifest_file"]
-        for path in sorted(root.rglob(pattern)):
-            self._load_one(path.parent)
+        for directory in discovery.directories(root, self.cfg):
+            self._load_one(directory)
 
         self.descriptors.sort(key=lambda item: item["name"])
 
     def _load_one(self, directory: Path) -> None:
-        runtime = manifest_mod.load_runtime(directory, self.cfg)
+        runtime = discovery.runtime_for(directory, self.cfg)
         if runtime is None:
             return
         plugin_id = runtime["id"]

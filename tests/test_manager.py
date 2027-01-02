@@ -211,6 +211,37 @@ class ManagerTests(unittest.TestCase):
             finally:
                 manager.close()
 
+    def test_loads_mcp_plugin_without_hybrid_descriptor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "adapter.py").write_text(MCP_ADAPTER, encoding="utf-8")
+            (directory / "openclaw.plugin.json").write_text(json.dumps({
+                "id": "inferido",
+                "configSchema": {
+                    "type": "object",
+                    "properties": {"prefix": {"type": "string", "default": "ok:"}},
+                    "additionalProperties": False,
+                },
+                "contracts": {"tools": ["echo"]},
+                "activation": {"onStartup": True},
+            }), encoding="utf-8")
+
+            cfg = config.load()
+            cfg["plugin_dir"] = str(directory)
+            manager = Manager(cfg)
+            manager.load()
+            try:
+                self.assertEqual([item["name"] for item in manager.tools()], ["inferido__echo"])
+                result = manager.call("inferido__echo", {"input": "oi"})
+                self.assertEqual(result["content"][0]["text"], "ok:oi")
+                self.assertEqual(manager.owner("inferido__echo"), "inferido")
+                self.assertIn(
+                    {"operation": "resources_read", "owner": "inferido"},
+                    manager.mcp_operations(),
+                )
+            finally:
+                manager.close()
+
     def test_rejects_unsupported_mcp_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -349,6 +380,25 @@ for line in sys.stdin:
                 self.assertEqual(tools[0]["loading"], "always")
                 result = manager.call("echo_esm", {"input": "oi"})
                 self.assertEqual(result["content"][0]["text"], "esm:oi")
+                self.assertEqual(manager.owner("echo_esm"), "echo-esm")
+            finally:
+                manager.close()
+
+    def test_loads_esm_plugin_without_hybrid_descriptor(self):
+        source = Path(config.PROJECT_ROOT) / "examples" / "esm"
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for name in ("bridge.mjs", "plugin.mjs", "openclaw.plugin.json"):
+                shutil.copy2(source / name, directory / name)
+
+            cfg = config.load()
+            cfg["plugin_dir"] = str(directory)
+            manager = Manager(cfg)
+            manager.load()
+            try:
+                self.assertEqual([item["name"] for item in manager.tools()], ["echo_esm"])
+                result = manager.call("echo_esm", {"input": "oi"})
+                self.assertEqual(result["content"][0]["text"], "oi")
                 self.assertEqual(manager.owner("echo_esm"), "echo-esm")
             finally:
                 manager.close()
