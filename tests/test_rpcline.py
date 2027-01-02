@@ -140,5 +140,78 @@ for line in sys.stdin:
                 client.close()
 
 
+    def test_timeout_with_continuous_noise_lines(self):
+        self.cfg["timeouts"]["plugin_read_seconds"] = 0.25
+        self.cfg["timeouts"]["shutdown_seconds"] = 0.1
+        source = '''import json
+import sys
+import time
+
+while True:
+    print(json.dumps({"jsonrpc": "2.0", "method": "notifications/message", "params": {}}), flush=True)
+    time.sleep(0.02)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            client = RpcLine(_command(Path(tmp), source), None, self.cfg)
+            try:
+                started = time.monotonic()
+                with self.assertRaises(TimeoutError):
+                    client.call("tools/list", {})
+                self.assertLess(time.monotonic() - started, 1)
+            finally:
+                client.close()
+
+    def test_rejects_oversized_stdout_line(self):
+        self.cfg["rpc"]["max_line_bytes"] = 128
+        self.cfg["timeouts"]["shutdown_seconds"] = 0.1
+        source = '''import sys
+import time
+
+sys.stdout.write("x" * 500)
+sys.stdout.flush()
+time.sleep(5)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            client = RpcLine(_command(Path(tmp), source), None, self.cfg)
+            try:
+                with self.assertRaisesRegex(ValueError, "linha JSON-RPC longa demais"):
+                    client.call("tools/list", {})
+            finally:
+                client.close()
+
+    def test_rejects_oversized_outgoing_message(self):
+        self.cfg["rpc"]["max_line_bytes"] = 128
+        self.cfg["timeouts"]["shutdown_seconds"] = 0.1
+        with tempfile.TemporaryDirectory() as tmp:
+            client = RpcLine(_command(Path(tmp), "import time\ntime.sleep(5)\n"), None, self.cfg)
+            try:
+                with self.assertRaisesRegex(ValueError, "mensagem JSON-RPC longa demais"):
+                    client.call("tools/list", {"texto": "a" * 200})
+            finally:
+                client.close()
+
+    def test_bounds_stderr_line_without_newline(self):
+        self.cfg["rpc"]["max_stderr_line_bytes"] = 64
+        self.cfg["rpc"]["max_stderr_lines"] = 3
+        source = '''import json
+import sys
+
+sys.stderr.write("E" * 500)
+sys.stderr.flush()
+print(json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}}), flush=True)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            client = RpcLine(_command(Path(tmp), source), None, self.cfg)
+            try:
+                self.assertEqual(client.call("tools/list", {}), {})
+                deadline = time.monotonic() + 1
+                while not client.stderr_log and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertEqual(len(client.stderr_log), 1)
+                self.assertEqual(len(client.stderr_log[0]), 64)
+            finally:
+                client.close()
+
+
 if __name__ == "__main__":
     unittest.main()

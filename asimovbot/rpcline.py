@@ -22,7 +22,7 @@ class RpcLine:
         self.stderr_log: list[str] = []
         self.server_capabilities: dict = {}
         self.server_request_timeout: float = cfg["mcp"]["request_timeout_seconds"]
-        self._buffer = ""
+        self._buffer = b""
         self.process = subprocess.Popen(
             command,
             stdin=subprocess.PIPE,
@@ -74,34 +74,46 @@ class RpcLine:
         return params
 
     def _write(self, message: dict) -> None:
-        self.process.stdin.write(protocol.encode(message).encode("utf-8") + b"\n")
+        payload = protocol.encode(message).encode("utf-8") + b"\n"
+        limit = self.cfg["rpc"]["max_line_bytes"]
+        if len(payload) > limit:
+            raise ValueError(f"mensagem JSON-RPC longa demais: {len(payload)} bytes (limite {limit})")
+        self.process.stdin.write(payload)
         self.process.stdin.flush()
 
-    def _read_line(self, method: str, timeout: float) -> str:
-        deadline = time.monotonic() + timeout
-        while "\n" not in self._buffer:
+    def _read_line(self, method: str, deadline: float) -> str:
+        rpc = self.cfg["rpc"]
+        limit = rpc["max_line_bytes"]
+        chunk_size = rpc["read_chunk_bytes"]
+        while True:
+            if b"\n" in self._buffer:
+                line, self._buffer = self._buffer.split(b"\n", 1)
+                return line.decode("utf-8", errors="replace")
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError(f"timeout durante {method}")
             ready, _, _ = select.select([self.process.stdout], [], [], remaining)
             if not ready:
                 raise TimeoutError(f"timeout durante {method}")
-            chunk = os.read(self.process.stdout.fileno(), 4096)
+            chunk = os.read(self.process.stdout.fileno(), chunk_size)
             if not chunk:
                 if self._buffer:
-                    line, self._buffer = self._buffer, ""
-                    return line
+                    line, self._buffer = self._buffer, b""
+                    return line.decode("utf-8", errors="replace")
                 raise RuntimeError(f"plugin encerrou durante {method}")
-            self._buffer += chunk.decode("utf-8", errors="replace")
-        line, self._buffer = self._buffer.split("\n", 1)
-        return line
+            room = max(0, limit + 1 - len(self._buffer))
+            self._buffer += chunk[:room]
+            if len(self._buffer) > limit and b"\n" not in self._buffer:
+                self._buffer = b""
+                raise ValueError(f"linha JSON-RPC longa demais durante {method}: limite {limit} bytes")
 
     def _read_response(self, id_: int, method: str, timeout: float | None) -> dict | None:
         if timeout is None:
             timeout = self.cfg["timeouts"]["plugin_read_seconds"]
+        deadline = time.monotonic() + timeout
         while True:
             try:
-                message = json.loads(self._read_line(method, timeout))
+                message = json.loads(self._read_line(method, deadline))
             except json.JSONDecodeError:
                 continue
             if "method" in message:
@@ -164,13 +176,40 @@ class RpcLine:
             "maxTokens": max_tokens,
         }
 
-    def _read_stderr(self) -> None:
+    def _record_stderr(self, raw: bytes) -> None:
+        line = raw.decode("utf-8", errors="replace").rstrip()
+        self.stderr_log.append(line)
         limit = self.cfg["rpc"]["max_stderr_lines"]
+        if len(self.stderr_log) > limit:
+            del self.stderr_log[:-limit]
+
+    def _read_stderr(self) -> None:
+        rpc = self.cfg["rpc"]
+        limit = rpc["max_stderr_line_bytes"]
+        chunk_size = rpc["read_chunk_bytes"]
+        poll_timeout = self.cfg["timeouts"]["shutdown_seconds"]
+        buffer = b""
+        stream = self.process.stderr
         try:
-            for raw in self.process.stderr:
-                self.stderr_log.append(raw.decode("utf-8", errors="replace").rstrip())
-                if len(self.stderr_log) > limit:
-                    del self.stderr_log[:-limit]
+            fd = stream.fileno()
+            while True:
+                ready, _, _ = select.select([stream], [], [], poll_timeout)
+                if not ready:
+                    if self.process.poll() is not None:
+                        break
+                    continue
+                chunk = os.read(fd, chunk_size)
+                if not chunk:
+                    break
+                buffer += chunk[: max(0, limit + 1 - len(buffer))]
+                while b"\n" in buffer:
+                    raw, buffer = buffer.split(b"\n", 1)
+                    self._record_stderr(raw[:limit])
+                if len(buffer) > limit:
+                    self._record_stderr(buffer[:limit])
+                    buffer = b""
+            if buffer:
+                self._record_stderr(buffer[:limit])
         except (OSError, ValueError):
             return
 
