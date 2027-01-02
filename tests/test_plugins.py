@@ -207,6 +207,169 @@ class ConfigSchemaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "campo obrigatório sem definição"):
             configschema.validate_schema({"required": ["x"], "additionalProperties": False})
 
+    def test_composition_one_of_any_of_all_of(self):
+        schema = {
+            "type": "object",
+            "properties": {
+                "destino": {
+                    "oneOf": [
+                        {"type": "string", "pattern": "^https?://"},
+                        {"type": "integer", "minimum": 1, "maximum": 65535},
+                    ]
+                },
+                "modo": {"anyOf": [{"const": "leve"}, {"enum": ["completo"]}]},
+            },
+            "allOf": [
+                {"properties": {"modo": {"type": "string", "minLength": 4}}},
+                {"required": ["destino", "modo"]},
+            ],
+        }
+        configschema.validate_schema(schema)
+        self.assertEqual(
+            configschema.validate_config({"destino": 8080, "modo": "leve"}, schema),
+            {"destino": 8080, "modo": "leve"},
+        )
+        self.assertEqual(
+            configschema.validate_config({"destino": "https://a", "modo": "completo"}, schema)["destino"],
+            "https://a",
+        )
+        with self.assertRaisesRegex(ValueError, "oneOf"):
+            configschema.validate_config({"destino": "ftp://a", "modo": "leve"}, schema)
+        with self.assertRaisesRegex(ValueError, "oneOf"):
+            configschema.validate_config({"destino": 0, "modo": "leve"}, schema)
+        self.assertEqual(
+            configschema.validate_config({"destino": "http://a", "modo": "leve"}, schema)["destino"],
+            "http://a",
+        )
+        with self.assertRaisesRegex(ValueError, "anyOf"):
+            configschema.validate_config({"destino": 8080, "modo": "outro"}, schema)
+        with self.assertRaisesRegex(ValueError, "config obrigatório ausente"):
+            configschema.validate_config({"destino": 8080}, schema)
+
+    def test_one_of_rejects_multiple_matches(self):
+        schema = {"properties": {"x": {"oneOf": [{"type": "integer"}, {"minimum": 1}]}}}
+        configschema.validate_schema(schema)
+        with self.assertRaisesRegex(ValueError, "oneOf"):
+            configschema.validate_config({"x": 2}, schema)
+        self.assertEqual(configschema.validate_config({"x": "ok"}, schema), {"x": "ok"})
+
+    def test_ref_local_and_defaults(self):
+        schema = {
+            "type": "object",
+            "$defs": {
+                "porte": {"type": "integer", "minimum": 1, "maximum": 10, "default": 3},
+                "nome/a": {"type": "string", "pattern": "^[a-z]+$"},
+            },
+            "properties": {
+                "tamanho": {"$ref": "#/$defs/porte"},
+                "apelido": {"$ref": "#/$defs/nome~1a"},
+                "base": {"$ref": "#"},
+            },
+            "additionalProperties": False,
+        }
+        configschema.validate_schema(schema)
+        self.assertEqual(configschema.validate_config({}, schema), {"tamanho": 3})
+        self.assertEqual(configschema.validate_config({"apelido": "ana"}, schema)["apelido"], "ana")
+        with self.assertRaisesRegex(ValueError, "mínimo"):
+            configschema.validate_config({"tamanho": 0}, schema)
+        with self.assertRaisesRegex(ValueError, "padrão"):
+            configschema.validate_config({"apelido": "Ana"}, schema)
+        with self.assertRaisesRegex(ValueError, "propriedade não permitida"):
+            configschema.validate_config({"extra": 1}, schema)
+
+    def test_ref_rejects_missing_external_and_circular(self):
+        with self.assertRaisesRegex(ValueError, "não local"):
+            configschema.validate_schema({"properties": {"x": {"$ref": "https://exemplo.com/s"}}})
+        with self.assertRaisesRegex(ValueError, "não encontrada"):
+            configschema.validate_schema({"properties": {"x": {"$ref": "#/definitions/ausente"}}})
+        circular = {
+            "definitions": {
+                "a": {"$ref": "#/definitions/b"},
+                "b": {"$ref": "#/definitions/a"},
+            },
+            "properties": {"x": {"$ref": "#/definitions/a"}},
+        }
+        with self.assertRaisesRegex(ValueError, "circular"):
+            configschema.validate_schema(circular)
+
+    def test_array_items_and_limits(self):
+        schema = {
+            "type": "object",
+            "properties": {
+                "portas": {
+                    "type": "array",
+                    "items": {"type": "integer", "minimum": 1, "maximum": 65535},
+                    "minItems": 1,
+                    "maxItems": 3,
+                    "uniqueItems": True,
+                },
+                "par": {"items": [{"type": "string"}, {"type": "boolean"}]},
+            },
+        }
+        configschema.validate_schema(schema)
+        self.assertEqual(configschema.validate_config({"portas": [80, 443]}, schema)["portas"], [80, 443])
+        with self.assertRaisesRegex(ValueError, r"portas\[1\]"):
+            configschema.validate_config({"portas": [80, 0]}, schema)
+        with self.assertRaisesRegex(ValueError, "array curto demais"):
+            configschema.validate_config({"portas": []}, schema)
+        with self.assertRaisesRegex(ValueError, "array longo demais"):
+            configschema.validate_config({"portas": [1, 2, 3, 4]}, schema)
+        with self.assertRaisesRegex(ValueError, "itens duplicados"):
+            configschema.validate_config({"portas": [80, 80]}, schema)
+        configschema.validate_config({"par": ["ok", True]}, schema)
+        with self.assertRaisesRegex(ValueError, r"par\[1\]"):
+            configschema.validate_config({"par": ["ok", 1]}, schema)
+
+    def test_pattern_length_and_numeric_limits(self):
+        schema = {
+            "type": "object",
+            "properties": {
+                "slug": {"type": "string", "pattern": "^[a-z-]+$", "minLength": 2, "maxLength": 5},
+                "taxa": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 2,
+                    "exclusiveMinimum": 0.5,
+                    "exclusiveMaximum": 2,
+                    "multipleOf": 0.1,
+                },
+                "positivo": {"type": "integer", "exclusiveMinimum": 0},
+            },
+        }
+        configschema.validate_schema(schema)
+        self.assertEqual(configschema.validate_config({"slug": "abc", "taxa": 1.2, "positivo": 3}, schema)["taxa"], 1.2)
+        for values, message in [
+            ({"slug": "AB"}, "padrão"),
+            ({"slug": "a"}, "curta demais"),
+            ({"slug": "abcdef"}, "longa demais"),
+            ({"taxa": 0.5}, "não superior ao mínimo"),
+            ({"taxa": 2}, "não inferior ao máximo"),
+            ({"taxa": 1.25}, "não múltiplo"),
+            ({"positivo": 0}, "não superior ao mínimo"),
+            ({"positivo": True}, "tipo inválido"),
+        ]:
+            with self.subTest(values=values), self.assertRaisesRegex(ValueError, message):
+                configschema.validate_config(values, schema)
+        with self.assertRaisesRegex(ValueError, "pattern inválido"):
+            configschema.validate_schema({"properties": {"x": {"pattern": "["}}})
+
+    def test_nested_and_all_of_defaults(self):
+        schema = {
+            "type": "object",
+            "allOf": [{"properties": {"fibra": {"type": "integer", "default": 7}}}],
+            "properties": {
+                "http": {
+                    "type": "object",
+                    "properties": {"timeout": {"type": "integer", "default": 5}},
+                },
+                "lista": {"items": {"properties": {"ativo": {"default": True}}}},
+            },
+        }
+        configschema.validate_schema(schema)
+        result = configschema.validate_config({"http": {}, "lista": [{}]}, schema)
+        self.assertEqual(result, {"fibra": 7, "http": {"timeout": 5}, "lista": [{"ativo": True}]})
+
+
 class Json5Tests(unittest.TestCase):
     def setUp(self):
         self.cfg = config.load()

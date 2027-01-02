@@ -156,6 +156,9 @@
     "default_loading": "always",
     "default_replay_safe": false
   },
+  "config_schema": {
+    "max_depth": 32
+  },
   "learning": {
     "memory_limit": 5,
     "min_steps": 2,
