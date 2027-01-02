@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-import threading
 from typing import Any
 from urllib.parse import parse_qs
 
 from asimovbot.agui.agui import AGUI
+from asimovbot.httpapi.edgequeue import EdgeQueue
 
 
 class Server:
@@ -16,11 +16,7 @@ class Server:
         self.engine = engine
         self.manager = manager
         self.agui = AGUI(EngineRunner(engine), cfg)
-        self._lock = threading.Lock()
-        self._seq = 0
-        self._tasks: dict[str, dict] = {}
-        self._results: dict[str, dict] = {}
-        self._nodes: set[str] = set()
+        self.edge_queue = EdgeQueue(cfg)
 
     def __call__(self, environ: dict, start_response):
         method = environ["REQUEST_METHOD"]
@@ -213,10 +209,8 @@ class Server:
         return _respond(start_response, "200 OK", {"name": name, "steps": steps})
 
     def _register_edge(self, environ: dict, start_response):
-        node_id = _read_json(environ).get("node_id") or self.cfg["node_id"]
-        with self._lock:
-            self._nodes.add(node_id)
-        return _respond(start_response, "200 OK", {"node_id": node_id, "ok": True})
+        node_id = _read_json(environ).get("node_id")
+        return _respond(start_response, "200 OK", self.edge_queue.register(node_id))
 
     def _edge_tasks(self, environ: dict, start_response):
         if environ["REQUEST_METHOD"] == "GET":
@@ -224,30 +218,11 @@ class Server:
         return self._enqueue_task(environ, start_response)
 
     def _enqueue_task(self, environ: dict, start_response):
-        request = _read_json(environ)
-        with self._lock:
-            self._seq += 1
-            task = {
-                "id": f"{self.cfg['task_id_prefix']}{self._seq}",
-                "node_id": request.get("node_id") or self.cfg["node_id"],
-                "kind": request.get("kind") or self.cfg["tasks"]["default_kind"],
-                "payload_json": request.get("payload_json", ""),
-                "status": self.cfg["tasks"]["pending"],
-            }
-            self._tasks[task["id"]] = task
-        return _respond(start_response, "200 OK", task)
+        return _respond(start_response, "200 OK", self.edge_queue.enqueue(_read_json(environ)))
 
     def _next_task(self, environ: dict, start_response):
         node = parse_qs(environ.get("QUERY_STRING", "")).get("node", [""])[0]
-        with self._lock:
-            for task in self._tasks.values():
-                if task["status"] != self.cfg["tasks"]["pending"]:
-                    continue
-                if node and task["node_id"] != node:
-                    continue
-                task["status"] = self.cfg["tasks"]["running"]
-                return _respond(start_response, "200 OK", task)
-        return _respond(start_response, "200 OK", {"task": None})
+        return _respond(start_response, "200 OK", {"task": self.edge_queue.next_task(node)})
 
     def _task_result(self, method: str, path: str, environ: dict, start_response):
         if method != "POST":
@@ -257,29 +232,13 @@ class Server:
         task_id = path[len(prefix) :]
         if task_id.endswith(suffix):
             task_id = task_id[: -len(suffix)]
-        request = _read_json(environ)
-        record = {
-            "task_id": task_id,
-            "node_id": request.get("node_id", ""),
-            "ok": bool(request.get("ok", False)),
-        }
-        if request.get("output"):
-            record["output"] = request["output"]
-        if request.get("error"):
-            record["error"] = request["error"]
-        with self._lock:
-            self._results[task_id] = record
-            if task_id in self._tasks:
-                status = self.cfg["tasks"]["done"] if record["ok"] else self.cfg["tasks"]["failed"]
-                self._tasks[task_id]["status"] = status
-        return _respond(start_response, "200 OK", record)
+        return _respond(start_response, "200 OK", self.edge_queue.report(task_id, _read_json(environ)))
 
     def _get_result(self, method: str, path: str, start_response):
         if method != "GET":
             return _error(start_response, "405 Method Not Allowed", "method not allowed")
         task_id = path[len(self.cfg["routes"]["result_prefix"]) :]
-        with self._lock:
-            record = self._results.get(task_id)
+        record = self.edge_queue.result(task_id)
         if record is None:
             return _error(start_response, "404 Not Found", "resultado não encontrado")
         return _respond(start_response, "200 OK", record)

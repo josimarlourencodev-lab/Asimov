@@ -1,5 +1,6 @@
 import io
 import json
+import tempfile
 import unittest
 from unittest import mock
 
@@ -31,7 +32,9 @@ def call_wsgi(app, method, path, body=None, headers=None):
 
 class HttpApiTests(unittest.TestCase):
     def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
         self.cfg = config.load()
+        self.cfg["data_dir"] = self.tmp.name
         self.manager = Manager(self.cfg)
         self.manager.load()
         self.engine = mock.Mock()
@@ -40,6 +43,7 @@ class HttpApiTests(unittest.TestCase):
 
     def tearDown(self):
         self.manager.close()
+        self.tmp.cleanup()
 
     def test_health_and_tools(self):
         status, body = call_wsgi(self.app, "GET", "/healthz")
@@ -114,7 +118,7 @@ class HttpApiTests(unittest.TestCase):
         _, response = call_wsgi(self.app, "POST", "/edge/tasks", body)
         task_id = json.loads(response)["id"]
         _, response = call_wsgi(self.app, "GET", "/edge/tasks?node=edge-1")
-        self.assertEqual(json.loads(response)["id"], task_id)
+        self.assertEqual(json.loads(response)["task"]["id"], task_id)
         result = json.dumps({"node_id": "edge-1", "ok": True, "output": "ok"}).encode("utf-8")
         _, response = call_wsgi(self.app, "POST", f"/edge/tasks/{task_id}/result", result)
         self.assertEqual(json.loads(response)["task_id"], task_id)

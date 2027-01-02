@@ -188,7 +188,8 @@
   },
   "data_files": {
     "memory": "memory.jsonl",
-    "skills": "skills.json"
+    "skills": "skills.json",
+    "edge_tasks": "edge_tasks.json"
   },
   "tasks": {
     "reserved": {
