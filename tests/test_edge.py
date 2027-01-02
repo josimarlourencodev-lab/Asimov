@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from asimovbot import config
 from asimovbot.edge import Edge
@@ -31,6 +32,15 @@ class EdgeTests(unittest.TestCase):
         answer = self.agent.execute({"payload_json": "{"})
         self.assertFalse(answer["ok"])
         self.assertTrue(answer["error"])
+
+    def test_sends_token_header(self):
+        self.cfg["token"] = "segredo"
+        agent = Edge(self.cfg)
+        with mock.patch("urllib.request.urlopen") as urlopen:
+            urlopen.return_value.__enter__.return_value.read.return_value = b'{"ok": true}'
+            self.assertEqual(agent.post("/edge/register", {"node_id": "edge-1"}), {"ok": True})
+            request = urlopen.call_args[0][0]
+            self.assertEqual(request.get_header("Authorization"), "Bearer segredo")
 
 
 if __name__ == "__main__":

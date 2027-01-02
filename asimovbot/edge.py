@@ -26,19 +26,26 @@ class Edge:
     def endpoint(self, route: str) -> str:
         return self.cfg["gateway_url"].rstrip("/") + route
 
+    def _headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.cfg["token"]:
+            headers["Authorization"] = f"{self.cfg['model']['auth_scheme']} {self.cfg['token']}"
+        return headers
+
     def post(self, route: str, value: dict) -> dict:
         body = json.dumps(value, ensure_ascii=False).encode("utf-8")
         request = urllib.request.Request(
             self.endpoint(route),
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers=self._headers(),
             method="POST",
         )
         with urllib.request.urlopen(request, timeout=self.timeout, context=self.context) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def get(self, route: str) -> dict:
-        with urllib.request.urlopen(self.endpoint(route), timeout=self.timeout, context=self.context) as response:
+        request = urllib.request.Request(self.endpoint(route), headers=self._headers())
+        with urllib.request.urlopen(request, timeout=self.timeout, context=self.context) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def register(self) -> None:
