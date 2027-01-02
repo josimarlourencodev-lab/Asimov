@@ -106,7 +106,7 @@ Campos adicionais preservados de `toolMetadata`: `optional`, `sideEffecting`, `w
 - `optional_allow` libera tools marcadas como `optional`;
 - `allow`, quando não vazio, funciona como lista branca;
 - `default_loading` e `default_replay_safe` definem metadados quando ausentes;
-- `configSchema` valida `config` do `hybrid.plugin.json` (defaults, `required`, tipos, `enum`, `additionalProperties`) e o JSON validado é enviado ao adaptador em `ASIMOV_PLUGIN_CONFIG` (`plugin.config_env_var`);
+- `configSchema` valida `config` do `hybrid.plugin.json` (defaults, `required`, tipos, `enum`, `const`, `oneOf`/`anyOf`/`allOf`, `$ref` local, `items`, `pattern`, limites numéricos/de tamanho e `additionalProperties`, com profundidade limitada por `config_schema.max_depth`) e o JSON validado é enviado ao adaptador em `ASIMOV_PLUGIN_CONFIG` (`plugin.config_env_var`);
 - tools declaradas em `contracts.tools` precisam existir no runtime, e o runtime não pode inventar tools não declaradas (comparação feita pelos nomes originais, antes do namespace MCP; `deny`/`allow` usam os nomes expostos).
 - `contracts.hooks`, `contracts.providers` e `contracts.channels` seguem a mesma validação: se declarados, o runtime precisa listar os mesmos nomes (`hooks/list`, `providers/list`, `channels/list`).
 - `contracts.mcp` pode declarar operações MCP (por exemplo `["resources_list", "prompts_get"]`); nomes desconhecidos ou capacidades não anunciadas pelo servidor abortam a carga. Sem declaração, todas as operações habilitadas pelas `capabilities` são registradas.

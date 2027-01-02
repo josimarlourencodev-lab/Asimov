@@ -45,7 +45,7 @@ OpenBot / cliente
 
 > **Compatibilidade estudada no clone local:** no OpenClaw, plugins nativos são ESM carregados `in-process` via `register(api)` — não existe protocolo de plugin por stdio. O que este projeto reaproveita é o **manifesto** (`id`, `configSchema`, `contracts` — `tools`, `hooks`, `providers`, `channels` como declaração de control plane —, `toolMetadata`, `activation`) e o modelo MCP; declarações não-tool aparecem em `unsupported` em `GET /api/v1/plugins` e não são executadas. Adaptadores Python, MCP e a ponte ESM (`kind: "esm"`, exemplo em `examples/esm/`) conversam com o gateway por JSON-RPC sobre stdio como processos filhos externos — uma extensão deste projeto, não um contrato OpenClaw. Hooks, providers e canais declarados podem ser carregados pelo mesmo transporte. AG-UI/CopilotKit/OpenBot também não existem no clone; são a camada de integração daqui.
 
-O manifesto de exemplo `plugins/examples/echo/openclaw.plugin.json` segue esse formato: `id` e `configSchema` obrigatórios, `contracts.tools` com os nomes implementados e `activation.onStartup`. Manifestos aceitam JSON válido e o subconjunto de JSON5 usado pelo OpenClaw (comentários, vírgula trailing, chaves sem aspas e aspas simples).
+O manifesto de exemplo `plugins/examples/echo/openclaw.plugin.json` segue esse formato: `id` e `configSchema` obrigatórios, `contracts.tools` com os nomes implementados e `activation.onStartup`. Manifestos aceitam JSON válido e JSON5 completo (comentários, vírgula trailing, chaves sem aspas e Unicode, números hexadecimais, `NaN`/`Infinity`, strings multilinha e aspas simples); o `configSchema` suporta `oneOf`/`anyOf`/`allOf`, `$ref` local, `items`, `pattern` e limites numéricos.
 
 ## Começando
 

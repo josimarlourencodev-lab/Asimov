@@ -174,10 +174,10 @@ Também é possível criar uma skill na mão com `POST /api/v1/skills/create` e 
 
 1. O gateway percorre `plugin_dir` com `Path.rglob()` procurando `hybrid.plugin.json`.
 2. `manifest.apply_defaults()` preenche `id`, `kind` e o nome do manifesto OpenClaw quando faltam.
-3. Se `openclaw.plugin.json` existir, ele é lido como **control plane**: `id` e `configSchema` obrigatórios, ids em `plugin.reserved_ids` rejeitados. `plugins/json5.py` aceita comentários, vírgula trailing, chaves sem aspas e aspas simples antes da validação JSON; `plugins/configschema.py` valida o formato do schema e `plugins/controlplane.py` valida identidade, `contracts` (`tools`, `hooks`, `providers`, `channels` e outros) e `activation`. O resumo fica disponível em `GET /api/v1/plugins`, com `unsupported` listando capacidades declaradas que não são executadas.
+3. Se `openclaw.plugin.json` existir, ele é lido como **control plane**: `id` e `configSchema` obrigatórios, ids em `plugin.reserved_ids` rejeitados. `plugins/json5.py` converte JSON5 completo (comentários, vírgula trailing, chaves sem aspas e Unicode, hexadecimais, `NaN`/`Infinity`, strings multilinha e escapes) antes da validação JSON; `plugins/configschema.py` valida o formato do schema e `plugins/controlplane.py` valida identidade, `contracts` (`tools`, `hooks`, `providers`, `channels`, `mcp` e outros) e `activation`. O resumo fica disponível em `GET /api/v1/plugins`, com `unsupported` listando capacidades declaradas que não são executadas.
 4. `activation.onStartup` decide se o plugin sobe agora. Se o manifesto não tiver `activation`, o `hybrid.plugin.json` pode liberar com `"activation":{"onStartup":true}`.
 5. `plugins/path.resolve_command()` resolve o comando: com `command` vazio usa `sys.executable` (o interpretador atual); caminhos relativos são procurados na pasta do plugin e no `PATH`. `plugins/path.resolve_args()` resolve arquivos relativos em `args` na pasta do plugin, preservando flags como `-m`.
-6. `configschema.validate_config()` aplica os defaults do `configSchema` à `config` do `hybrid.plugin.json` e valida `required`, tipos, `enum` e `additionalProperties`; uma config inválida aborta a carga antes de iniciar o filho.
+6. `configschema.validate_config()` aplica os defaults do `configSchema` à `config` do `hybrid.plugin.json` e valida `required`, tipos, `enum`, `const`, `oneOf`/`anyOf`/`allOf`, `$ref` local, `items`, `pattern`, limites numéricos/de tamanho e `additionalProperties`; uma config inválida aborta a carga antes de iniciar o filho.
 7. O adaptador é iniciado como processo filho com `PYTHONPATH` apontando para a raiz do projeto e a config validada em `ASIMOV_PLUGIN_CONFIG` (JSON, nome em `plugin.config_env_var`). O gateway conversa por JSON-RPC 2.0, uma linha por mensagem, em stdin/stdout. `RpcLine` aplica timeout de leitura (`timeouts.plugin_read_seconds`) e mantém até `rpc.max_stderr_lines` linhas de `stderr` em `stderr_log` para diagnóstico.
 
 ### Wrapper de exemplo
@@ -335,11 +335,11 @@ curl -X POST http://localhost:8080/api/v1/tools/call \
 | Modelo falha com HTTP 401 | `MODEL_API_KEY` vazio/inválido | Configure a chave e confira `auth_scheme` |
 | Resposta 401 em todas as rotas | `TOKEN` definido sem header | Envie `Authorization: Bearer <token>` |
 | Edge não recebe tarefas | `GATEWAY_URL` errado ou `node_id` diferente | Confira as variáveis e `GET /edge/tasks?node=...` |
-| Manifesto OpenClaw com comentários falha | Sintaxe fora do subconjunto de JSON5 suportado | Use JSON válido ou comentários, vírgula trailing, chaves sem aspas e aspas simples |
+| Manifesto OpenClaw com sintaxe JSON5 inválida | Número, escape ou string malformada | Corrija o manifesto (JSON5 completo ou JSON válido) |
 
 ## 13. Limitações
 
-- O subconjunto de JSON5 em `asimovbot/plugins/json5.py` cobre comentários, vírgula trailing, chaves sem aspas e aspas simples; números hexadecimais e identificadores Unicode não são suportados.
+- `asimovbot/plugins/json5.py` cobre JSON5 completo; `$ref` em `configSchema` é resolvido apenas no mesmo documento (referências externas e ciclos puros de `$ref` são rejeitados).
 - Plugins ESM/TypeScript do OpenClaw rodam como processo filho externo (ex.: Node) via ponte JSON-RPC (`examples/esm/`); o núcleo continua Python puro. A ponte suporta `registerTool`, `registerHook`, `registerProvider`, `registerChannel` e `on()`.
 - Hooks, providers e canais declarados são carregados e executados por JSON-RPC; capacidades fora de `plugin.supported_contracts` aparecem em `unsupported` em `/api/v1/plugins`.
 - `Engine.run` usa um mutex: execuções são serializadas para manter memória e skills consistentes.

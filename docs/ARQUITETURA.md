@@ -24,7 +24,7 @@ O `asimovbot` é escrito **somente em Python**, usando apenas a biblioteca padr�
 
 `asimovbot/plugins/manifest.py` lê os campos que realmente importam:
 
-- `id` e `configSchema` são obrigatórios; `configschema.py` valida a forma do schema e a `config` do `hybrid.plugin.json` (defaults, `required`, tipos, `enum` e `additionalProperties`), repassando o resultado ao processo filho em `plugin.config_env_var` (`ASIMOV_PLUGIN_CONFIG`);
+- `id` e `configSchema` são obrigatórios; `configschema.py` valida a forma do schema (incluindo `oneOf`/`anyOf`/`allOf`, `$ref` local, `items`, `pattern`, limites numéricos e de tamanho, com profundidade máxima em `config_schema.max_depth`) e a `config` do `hybrid.plugin.json`, repassando o resultado ao processo filho em `plugin.config_env_var` (`ASIMOV_PLUGIN_CONFIG`);
 - ids reservados pelo core são rejeitados (`plugin.reserved_ids`);
 - `contracts.tools` define propriedade das tools; a lista do runtime precisa bater exatamente com ela, usando os nomes **originais** das tools (antes do namespace MCP);
 - `toolMetadata` é aplicado por esses mesmos nomes originais e preserva `optional`, `sideEffecting`, `replaySafe`, `loading`, `workspaceAccess` e `policyOperations`, inclusive booleanos `false` explícitos (que não são sobrescritos pelos defaults);
@@ -63,7 +63,7 @@ Os nomes dos arquivos vêm de `data_files` em `defaults.json`.
 
 ## Limitações conhecidas
 
-- `asimovbot/plugins/json5.py` converte um subconjunto de JSON5 (comentários `//` e `/* */`, vírgula trailing, chaves sem aspas, aspas simples) para JSON antes da validação; recursos como números hexadecimais ou identificadores Unicode ficam fora desse subconjunto.
+- `asimovbot/plugins/json5.py` converte JSON5 completo (comentários `//` e `/* */`, vírgula trailing, chaves sem aspas e Unicode, aspas simples, números hexadecimais, `NaN`/`Infinity`, strings multilinha e escapes JSON5) para JSON antes da validação.
 - Plugins nativos do OpenClaw (ESM/TypeScript) rodam como processo filho externo (ex.: Node) por meio da ponte JSON-RPC em `examples/esm/bridge.mjs`, que traduz `register(api)` para `tools/*`, `hooks/*`, `providers/*` e `channels/*`. O supervisor, o transporte e a policy continuam em Python puro.
 - `hooks`, `providers` e `channels` declarados no manifesto são carregados por JSON-RPC (`hooks/list|call`, `providers/list|call`, `channels/list|send`). Hooks suportam `before_tool_call` (pode bloquear ou alterar payload) e `after_tool_call` (pode substituir resultado).
 
