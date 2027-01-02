@@ -10,6 +10,7 @@ from asimovbot import config
 from asimovbot.core.engine import Engine
 from asimovbot.httpapi.server import Server
 from asimovbot.plugins.manager import Manager
+from asimovbot.tlsconfig import server_context
 
 
 def main() -> None:
@@ -30,7 +31,10 @@ def main() -> None:
 
     host, _, port = cfg["listen"].rpartition(":")
     httpd = make_server(host or "0.0.0.0", int(port), app)
-    logging.info("gateway Python em %s", cfg["listen"])
+    context = server_context(cfg)
+    if context is not None:
+        httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+    logging.info("gateway Python em %s (tls=%s)", cfg["listen"], context is not None)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

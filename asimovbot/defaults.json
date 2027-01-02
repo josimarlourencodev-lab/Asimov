@@ -6,6 +6,13 @@
   "node_id": "edge-1",
   "session_default": "session_default",
   "token": "",
+  "tls": {
+    "cert_file": "",
+    "key_file": "",
+    "ca_file": "",
+    "client_cert_file": "",
+    "client_key_file": ""
+  },
   "max_steps": 6,
   "poll_ms": 1000,
   "edge_allowlist": ["uname", "hostname", "uptime"],

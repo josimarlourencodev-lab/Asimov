@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import quote
 
-from asimovbot import config
+from asimovbot import config, tlsconfig
 from asimovbot.collections import contains
 
 
@@ -19,6 +19,9 @@ class Edge:
     def __init__(self, cfg: dict) -> None:
         self.cfg = cfg
         self.timeout = cfg["timeouts"]["request_seconds"]
+        self.context = tlsconfig.client_context(cfg)
+        if self.endpoint("").startswith("https://") and self.context is None:
+            raise ValueError("GATEWAY_URL https requer TLS mútuo: configure tls.ca_file, tls.client_cert_file e tls.client_key_file")
 
     def endpoint(self, route: str) -> str:
         return self.cfg["gateway_url"].rstrip("/") + route
@@ -31,11 +34,11 @@ class Edge:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+        with urllib.request.urlopen(request, timeout=self.timeout, context=self.context) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def get(self, route: str) -> dict:
-        with urllib.request.urlopen(self.endpoint(route), timeout=self.timeout) as response:
+        with urllib.request.urlopen(self.endpoint(route), timeout=self.timeout, context=self.context) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def register(self) -> None:

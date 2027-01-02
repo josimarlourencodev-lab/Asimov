@@ -20,6 +20,14 @@ def load() -> dict:
     cfg["gateway_url"] = env_str("GATEWAY_URL", cfg["gateway_url"])
     cfg["node_id"] = env_str("NODE_ID", cfg["node_id"])
     cfg["token"] = env_str("TOKEN", cfg["token"])
+    for field, key in (
+        ("cert_file", "TLS_CERT_FILE"),
+        ("key_file", "TLS_KEY_FILE"),
+        ("ca_file", "TLS_CA_FILE"),
+        ("client_cert_file", "TLS_CLIENT_CERT_FILE"),
+        ("client_key_file", "TLS_CLIENT_KEY_FILE"),
+    ):
+        cfg["tls"][field] = env_str(key, cfg["tls"][field])
     cfg["max_steps"] = env_int("MAX_STEPS", cfg["max_steps"])
     cfg["poll_ms"] = env_int("POLL_MS", cfg["poll_ms"])
     cfg["edge_allowlist"] = env_list("EDGE_ALLOWLIST", cfg["edge_allowlist"])
