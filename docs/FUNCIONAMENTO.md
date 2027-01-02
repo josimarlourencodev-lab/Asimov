@@ -178,7 +178,7 @@ Também é possível criar uma skill na mão com `POST /api/v1/skills/create` e 
 4. `activation.onStartup` decide se o plugin sobe agora. Se o manifesto não tiver `activation`, o `hybrid.plugin.json` pode liberar com `"activation":{"onStartup":true}`.
 5. `plugins/path.resolve_command()` resolve o comando: com `command` vazio usa `sys.executable` (o interpretador atual); caminhos relativos são procurados na pasta do plugin e no `PATH`. `plugins/path.resolve_args()` resolve arquivos relativos em `args` na pasta do plugin, preservando flags como `-m`.
 6. `configschema.validate_config()` aplica os defaults do `configSchema` à `config` do `hybrid.plugin.json` e valida `required`, tipos, `enum`, `const`, `oneOf`/`anyOf`/`allOf`, `$ref` local, `items`, `pattern`, limites numéricos/de tamanho e `additionalProperties`; uma config inválida aborta a carga antes de iniciar o filho.
-7. O adaptador é iniciado como processo filho com `PYTHONPATH` apontando para a raiz do projeto e a config validada em `ASIMOV_PLUGIN_CONFIG` (JSON, nome em `plugin.config_env_var`). O gateway conversa por JSON-RPC 2.0, uma linha por mensagem, em stdin/stdout. `RpcLine` aplica timeout de leitura (`timeouts.plugin_read_seconds`) e mantém até `rpc.max_stderr_lines` linhas de `stderr` em `stderr_log` para diagnóstico.
+7. O adaptador é iniciado como processo filho com `PYTHONPATH` apontando para a raiz do projeto e a config validada em `ASIMOV_PLUGIN_CONFIG` (JSON, nome em `plugin.config_env_var`). O gateway conversa por JSON-RPC 2.0, uma linha por mensagem, em stdin/stdout. `RpcLine` usa `select` com prazo único por chamada (`timeouts.plugin_read_seconds` ou o `timeout` informado), limita linhas de entrada/saída a `rpc.max_line_bytes` e linhas de `stderr` a `rpc.max_stderr_line_bytes` (leitura em blocos de `rpc.read_chunk_bytes`), e mantém até `rpc.max_stderr_lines` linhas em `stderr_log` para diagnóstico.
 
 ### Wrapper de exemplo
 
@@ -322,7 +322,8 @@ curl -X POST http://localhost:8080/api/v1/tools/call \
 |---|---|---|
 | `plugin encerrou durante tools/list` | `command` ou `args` incorretos no `hybrid.plugin.json` (ou entrada inferida incompatível) | Confira se o comando funciona no mesmo ambiente; veja `RpcLine.stderr_log`; declare `hybrid.plugin.json` para sobrescrever a inferência |
 | `sem arquivo de entrada para inferir execução` | Diretório só com `openclaw.plugin.json`, sem `adapter.py`/`plugin.py`/`bridge.mjs` | Adicione o arquivo de entrada ou crie `hybrid.plugin.json` com `command` e `args` |
-| `timeout durante tools/list` / `timeout durante tools/call` | Adaptador não respondeu em `timeouts.plugin_read_seconds` | Ajuste o timeout em `defaults.json` ou corrija o adaptador |
+| `timeout durante tools/list` / `timeout durante tools/call` | Adaptador não respondeu dentro do prazo (`timeouts.plugin_read_seconds`), mesmo enviando notificações | Ajuste o timeout em `defaults.json` ou corrija o adaptador |
+| `linha JSON-RPC longa demais` / `mensagem JSON-RPC longa demais` | Linha acima de `rpc.max_line_bytes` | Aumente o limite em `defaults.json` ou reduza o payload do adaptador |
 | `arquivo não encontrado` ao iniciar o plugin | Caminho relativo fora da pasta do plugin | Use `command: ""` com `args: ["-m", "asimovbot.plugin_echo"]` ou informe o caminho completo |
 | Plugin não sobe | `activation.onStartup` ausente/falso | Adicione `"activation":{"onStartup":true}` no manifesto |
 | Tool não aparece em `/api/v1/tools` | Policy bloqueando ou nome não declarado | Ajuste `tool_policy` ou `contracts.tools` |

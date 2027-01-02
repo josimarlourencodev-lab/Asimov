@@ -111,7 +111,7 @@ Campos adicionais preservados de `toolMetadata`: `optional`, `sideEffecting`, `w
 - `contracts.hooks`, `contracts.providers` e `contracts.channels` seguem a mesma validação: se declarados, o runtime precisa listar os mesmos nomes (`hooks/list`, `providers/list`, `channels/list`).
 - `contracts.mcp` pode declarar operações MCP (por exemplo `["resources_list", "prompts_get"]`); nomes desconhecidos ou capacidades não anunciadas pelo servidor abortam a carga. Sem declaração, todas as operações habilitadas pelas `capabilities` são registradas.
 - `hybrid.plugin.json` aceita `kind`: `python`, `mcp` ou `esm` (ponte externa para `register(api)`); `args` relativos são resolvidos na pasta do plugin. Na ausência do descritor, `plugins/discovery.py` infere `kind`, `command` e `args` de `openclaw.plugin.json` + arquivos do diretório conforme `plugin.infer`.
-- `RpcLine` aplica timeout de leitura em `timeouts.plugin_read_seconds` e registra até `rpc.max_stderr_lines` linhas de `stderr` do adaptador.
+- `RpcLine` aplica um prazo único de leitura por chamada (`timeouts.plugin_read_seconds` ou `timeout` explícito) via `select`, rejeita linhas acima de `rpc.max_line_bytes` (entrada e saída) e limita cada linha de `stderr` a `rpc.max_stderr_line_bytes`, registrando até `rpc.max_stderr_lines` linhas; os blocos de leitura usam `rpc.read_chunk_bytes`.
 
 ## Eventos AG-UI
 
