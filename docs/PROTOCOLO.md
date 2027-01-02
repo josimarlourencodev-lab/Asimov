@@ -27,12 +27,14 @@ As rotas abaixo vêm de `routes` em `asimovbot/defaults.json`.
 | POST | `/api/v1/skills/apply` | Aplica uma skill |
 | POST | `/agui` | SSE no formato AG-UI |
 | POST | `/edge/register` | Registro do agente edge |
-| GET | `/edge/tasks?node=...` | Próxima tarefa |
+| GET | `/edge/tasks?node=...` | Próxima tarefa (`{"task": ...}` ou `{"task": null}`), marcada como `running` |
 | POST | `/edge/tasks` | Enfileira tarefa |
 | POST | `/edge/tasks/{id}/result` | Resultado da tarefa |
 | GET | `/api/v1/results/{id}` | Consulta resultado |
 
 Quando `TOKEN` está definido, todas as rotas exigem `Authorization: Bearer <token>`. O esquema vem de `model.auth_scheme`.
+
+A fila edge é persistida em `data_files.edge_tasks` dentro de `data_dir` (escrita atômica); tarefas `running` voltam para `pending` ao reiniciar o gateway. Com `tls.*` configurado, o gateway usa `ssl.CERT_REQUIRED` e o edge apresenta certificado de cliente assinado pela mesma CA (`tlsconfig.py`); URLs `https://` sem TLS mútuo são rejeitadas pelo edge.
 
 ### Exemplo de run
 

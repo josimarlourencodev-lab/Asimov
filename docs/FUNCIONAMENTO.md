@@ -55,6 +55,11 @@ Todos os padrões vivem em `asimovbot/defaults.json`, lidos por `config.load()`.
 | `MODEL_API_KEY` | `model.api_key` | vazio |
 | `MODEL_NAME` | `model.name` | `gpt-4o-mini` |
 | `TOKEN` | `token` | vazio |
+| `TLS_CERT_FILE` | `tls.cert_file` | vazio |
+| `TLS_KEY_FILE` | `tls.key_file` | vazio |
+| `TLS_CA_FILE` | `tls.ca_file` | vazio |
+| `TLS_CLIENT_CERT_FILE` | `tls.client_cert_file` | vazio |
+| `TLS_CLIENT_KEY_FILE` | `tls.client_key_file` | vazio |
 | `NODE_ID` | `node_id` | `edge-1` |
 | `MAX_STEPS` | `max_steps` | `6` |
 | `POLL_MS` | `poll_ms` | `1000` |
@@ -101,6 +106,8 @@ Copie o projeto para a Pi (Python 3.11+), instale apenas a biblioteca padrão e 
 ```bash
 GATEWAY_URL=https://seu-servidor:8080 python -m asimovbot.edge
 ```
+
+Em produção, use TLS mútuo (seção 9): o gateway exige certificado do agente edge e o edge valida o certificado do gateway com a mesma CA.
 
 ## 5. Fluxo de uma pergunta
 
@@ -267,12 +274,14 @@ Se o núcleo falhar, o gateway emite `RUN_ERROR` e depois `RUN_FINISHED`. Esse f
 O agente edge roda um loop simples:
 
 1. `POST /edge/register` com `node_id`.
-2. `GET /edge/tasks?node=<node_id>` para pegar a próxima tarefa `pending`.
+2. `GET /edge/tasks?node=<node_id>` para pegar a próxima tarefa `pending` (resposta `{"task": ...}` ou `{"task": null}`).
 3. Executa a ferramenta do campo `payload_json`:
    - `local.info` devolve hostname, OS e arquitetura;
    - `local.exec` executa o comando em `args.command`, desde que o primeiro token esteja em `edge_allowlist`.
 4. `POST /edge/tasks/{id}/result` com `ok`, `output` e `error`.
 5. Dorme `poll_ms` milissegundos e recomeça.
+
+A fila (`tasks`, `results`, `nodes` e o contador de IDs) é persistida por `httpapi/edgequeue.py` em `data/edge_tasks.json` com escrita atômica. Ao reiniciar o gateway, tarefas `pending` continuam disponíveis e tarefas `running` interrompidas voltam para `pending` para não ficarem presas.
 
 Exemplo de tarefa:
 
@@ -284,12 +293,31 @@ curl -X POST http://localhost:8080/edge/tasks \
 
 O resultado pode ser consultado em `GET /api/v1/results/{id}`.
 
+### TLS mútuo no edge
+
+Sem variáveis `TLS_*`, gateway e edge conversam em HTTP plano (adequado para desenvolvimento local). Para exigir TLS mútuo, configure uma CA própria e um par de chaves para cada lado:
+
+```bash
+# CA
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout ca.key -out ca.crt -subj "/CN=Asimov CA"
+# Gateway (com SAN do host usado em GATEWAY_URL)
+openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=seu-servidor"
+printf "subjectAltName=DNS:seu-servidor,IP:127.0.0.1\n" > server.ext
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out server.crt -days 365 -extfile server.ext
+# Agente edge
+openssl req -newkey rsa:2048 -nodes -keyout client.key -out client.csr -subj "/CN=edge-1"
+openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out client.crt -days 365
+```
+
+No gateway, defina `TLS_CERT_FILE`, `TLS_KEY_FILE` e `TLS_CA_FILE`; `gateway.py` envolve o socket com `ssl.CERT_REQUIRED` via `tlsconfig.server_context()`. No edge, defina `GATEWAY_URL=https://...`, `TLS_CA_FILE`, `TLS_CLIENT_CERT_FILE` e `TLS_CLIENT_KEY_FILE`; `edge.py` usa `tlsconfig.client_context()` e verifica o hostname do certificado do servidor. Configuração parcial falha na inicialização com `ValueError` listando os campos ausentes.
+
 ## 10. Persistência
 
 | Arquivo | Conteúdo | Criado por |
 |---|---|---|
 | `data/memory.jsonl` | Uma lembrança por linha | `core.Memory.remember` |
 | `data/skills.json` | Skills com contador de uso | `core.Skills._save` |
+| `data/edge_tasks.json` | Fila edge, resultados e nós registrados | `httpapi.EdgeQueue._save` |
 
 Os nomes vêm de `data_files` em `defaults.json`. O diretório é criado no `gateway.py` antes de subir o servidor e também ao salvar arquivos.
 
@@ -337,6 +365,9 @@ curl -X POST http://localhost:8080/api/v1/tools/call \
 | Modelo falha com HTTP 401 | `MODEL_API_KEY` vazio/inválido | Configure a chave e confira `auth_scheme` |
 | Resposta 401 em todas as rotas | `TOKEN` definido sem header | Envie `Authorization: Bearer <token>` |
 | Edge não recebe tarefas | `GATEWAY_URL` errado ou `node_id` diferente | Confira as variáveis e `GET /edge/tasks?node=...` |
+| `TLS mútuo no gateway/edge requer: ...` | Variáveis `TLS_*` incompletas | Informe certificado, chave e CA de ambos os lados conforme seção 9 |
+| `GATEWAY_URL https requer TLS mútuo` | URL `https://` sem `TLS_*` | Configure `TLS_CA_FILE`, `TLS_CLIENT_CERT_FILE` e `TLS_CLIENT_KEY_FILE` no edge |
+| Handshake TLS recusado no edge | Certificado do cliente ausente/não assinado pela CA ou SAN do gateway não confere | Confira as datas, a CA e o `subjectAltName` do certificado do gateway |
 | Manifesto OpenClaw com sintaxe JSON5 inválida | Número, escape ou string malformada | Corrija o manifesto (JSON5 completo ou JSON válido) |
 
 ## 13. Limitações

@@ -33,7 +33,7 @@ OpenBot / cliente
         |
         +--> [plugins OpenClaw / MCP / Python]
         ^
-        | HTTP (local ou nuvem)
+        | HTTP ou TLS mútuo (local ou nuvem)
   [Python edge agent]  (Pi Zero 2 W / VPS)
 ```
 
@@ -78,6 +78,8 @@ Edge na Pi Zero 2 W:
 # copie o projeto e rode na Pi, definindo GATEWAY_URL=https://seu-servidor:8080
 python -m asimovbot.edge
 ```
+
+A fila edge é persistida em `data/edge_tasks.json` (tarefas `running` voltam para `pending` ao reiniciar). Em produção, configure TLS mútuo com `TLS_CERT_FILE`, `TLS_KEY_FILE` e `TLS_CA_FILE` no gateway, e `TLS_CA_FILE`, `TLS_CLIENT_CERT_FILE` e `TLS_CLIENT_KEY_FILE` no edge; o passo a passo está em `docs/FUNCIONAMENTO.md`.
 
 Testes:
 
